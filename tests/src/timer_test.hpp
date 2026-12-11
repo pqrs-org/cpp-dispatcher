@@ -100,7 +100,9 @@ void run_timer_test() {
 
       std::shared_ptr<timer_test> t;
 
-      t = std::make_shared<timer_test>(d, count, std::chrono::milliseconds(100), [&t] { t = nullptr; });
+      t = std::make_shared<timer_test>(d, count, std::chrono::milliseconds(100), [&t] {
+        t = nullptr;
+      });
 
       std::this_thread::sleep_for(std::chrono::milliseconds(500));
 

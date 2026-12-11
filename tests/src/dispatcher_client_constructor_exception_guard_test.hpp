@@ -63,7 +63,9 @@ void run_dispatcher_client_constructor_exception_guard_test() {
     bool initialized = false;
     {
       dispatcher_client_constructor_exception_guard guard(client);
-      guard.initialize([&] { initialized = true; });
+      guard.initialize([&] {
+        initialized = true;
+      });
     }
     expect(initialized);
     expect(client.attached());
@@ -76,7 +78,9 @@ void run_dispatcher_client_constructor_exception_guard_test() {
     dispatcher_client client(dispatcher);
     dispatcher_client_constructor_exception_guard guard(client);
     expect(throws<std::runtime_error>([&] {
-      guard.initialize([] { throw std::runtime_error("body"); });
+      guard.initialize([] {
+        throw std::runtime_error("body");
+      });
     }));
     expect(!client.attached());
   };
@@ -170,7 +174,9 @@ void run_dispatcher_client_constructor_exception_guard_test() {
       failing_client(std::weak_ptr<pqrs::dispatcher::dispatcher> dispatcher, cleanup& cleanup)
           : dispatcher_client(dispatcher), timer_(*this) {
         guard_.initialize(
-            [] { throw std::runtime_error("initialization"); },
+            [] {
+              throw std::runtime_error("initialization");
+            },
             cleanup);
       }
 
