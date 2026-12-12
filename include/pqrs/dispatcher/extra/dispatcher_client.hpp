@@ -19,7 +19,7 @@ public:
   virtual ~dispatcher_client() {
     if (auto d = weak_dispatcher_.lock()) {
       if (d->attached(object_id_)) {
-        // You must use detach_from_dispatcher explicitly.
+        // The derived class must detach before its members are destroyed.
         abort();
       }
     }
@@ -77,6 +77,11 @@ protected:
     }
   }
 
+  // Call one of the detach_from_dispatcher overloads in the derived
+  // destructor, before member destruction begins. If the derived class
+  // exposes an earlier shutdown path, it must keep the client alive and
+  // coordinate destruction with completion of that detach. A repeated
+  // call may return while the first detach is still in progress.
   void detach_from_dispatcher() const {
     if (auto d = weak_dispatcher_.lock()) {
       d->detach(object_id_);
