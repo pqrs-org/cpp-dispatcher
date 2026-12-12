@@ -1,10 +1,91 @@
 #include <boost/ut.hpp>
+#include <future>
 #include <iostream>
+#include <latch>
 #include <pqrs/dispatcher.hpp>
+
+namespace dispatcher_when_test {
+class callback_time_source final : public pqrs::dispatcher::time_source {
+public:
+  explicit callback_time_source(std::function<pqrs::dispatcher::time_point()> callback)
+      : callback_(std::move(callback)) {
+  }
+
+  pqrs::dispatcher::time_point now() override {
+    return callback_();
+  }
+
+private:
+  std::function<pqrs::dispatcher::time_point()> callback_;
+};
+} // namespace dispatcher_when_test
 
 void run_dispatcher_when_test() {
   using namespace boost::ut;
   using namespace boost::ut::literals;
+
+  "dispatcher.invoke_during_clock_sample"_test = [] {
+    using namespace std::chrono_literals;
+    namespace dispatcher = pqrs::dispatcher;
+    const auto deadline = dispatcher::time_point(1h);
+    std::latch sampled(1);
+    std::latch resume(1);
+    bool first_sample = true;
+    auto source = std::make_shared<dispatcher_when_test::callback_time_source>([&] {
+      if (std::exchange(first_sample, false)) {
+        sampled.count_down();
+        resume.wait();
+        return dispatcher::time_point{};
+      }
+      return deadline;
+    });
+
+    std::promise<void> ran;
+    auto result = ran.get_future();
+    dispatcher::dispatcher d(source);
+    auto id = dispatcher::make_new_object_id();
+    expect(d.attach(id));
+    expect(d.enqueue(
+        id,
+        [&] {
+          ran.set_value();
+        },
+        deadline));
+
+    sampled.wait();
+    d.invoke();
+    resume.count_down();
+
+    expect(result.wait_for(2s) == std::future_status::ready);
+    d.terminate();
+  };
+
+  "dispatcher.clock_can_reenter_dispatcher"_test = [] {
+    using namespace std::chrono_literals;
+    namespace dispatcher = pqrs::dispatcher;
+    const auto deadline = dispatcher::time_point(1h);
+    const auto nested_id = dispatcher::make_new_object_id();
+    dispatcher::dispatcher d(std::weak_ptr<dispatcher::time_source>{});
+    auto source = std::make_shared<dispatcher_when_test::callback_time_source>([&] {
+      d.attach(nested_id);
+      return deadline;
+    });
+    d.set_weak_time_source(source);
+
+    std::promise<void> ran;
+    auto result = ran.get_future();
+    auto id = dispatcher::make_new_object_id();
+    expect(d.attach(id));
+    expect(d.enqueue(
+        id,
+        [&] {
+          ran.set_value();
+        },
+        deadline));
+    expect(result.wait_for(2s) == std::future_status::ready);
+    d.terminate();
+    expect(d.attached(nested_id));
+  };
 
   "dispatcher.when"_test = [] {
     std::cout << "dispatcher.when" << std::endl;

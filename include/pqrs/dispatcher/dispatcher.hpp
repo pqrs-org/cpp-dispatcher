@@ -9,6 +9,7 @@
 #include "object_id.hpp"
 #include "time_source.hpp"
 #include <algorithm>
+#include <cstdint>
 #include <deque>
 #include <exception>
 #include <functional>
@@ -53,9 +54,12 @@ public:
   }
 
   void set_weak_time_source(std::weak_ptr<time_source> value) {
-    std::lock_guard<std::mutex> lock(weak_time_source_mutex_);
+    {
+      std::lock_guard<std::mutex> lock(weak_time_source_mutex_);
 
-    weak_time_source_ = value;
+      weak_time_source_ = value;
+    }
+    invoke();
   }
 
   std::shared_ptr<time_source> lock_weak_time_source() const {
@@ -277,6 +281,10 @@ public:
   }
 
   void invoke() noexcept {
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      ++time_update_count_;
+    }
     cv_.notify_all();
   }
 
@@ -334,9 +342,20 @@ private:
         } else if (exit_) {
           break;
         } else {
+          // A custom time source can call back into the dispatcher.
+          const auto time_update_count = time_update_count_;
+          lock.unlock();
           auto now = when_immediately();
           if (auto s = lock_weak_time_source()) {
             now = std::max(now, s->now());
+          }
+          lock.lock();
+
+          // Recheck shutdown and queue state after sampling the clock. An
+          // invoke during the sample can also make the sampled time stale.
+          if (exit_ || !cleanup_queue_.empty() || queue_.empty() ||
+              time_update_count_ != time_update_count) {
+            continue;
           }
           auto when = queue_.front()->get_when();
           if (now < when) {
@@ -403,8 +422,9 @@ private:
   std::deque<std::unique_ptr<entry>> queue_;
   std::deque<std::unique_ptr<entry>> cleanup_queue_;
   bool exit_{false};
+  uint64_t time_update_count_{0};
 
-  // Protects both queues, exit_, and the worker thread wait condition.
+  // Protects both queues, exit_, and time_update_count_.
   // Lock order: acquire object_ids_mutex_ before mutex_ if both are needed.
   std::mutex mutex_;
 
