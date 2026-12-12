@@ -125,6 +125,55 @@ void run_timer_test() {
     }
   };
 
+  "dispatcher.timer interval change cancels a pending periodic callback"_test = [] {
+    namespace dispatcher = pqrs::dispatcher;
+    auto clock = std::make_shared<dispatcher::pseudo_time_source>();
+    clock->set_now(dispatcher::time_point(10ms));
+    auto periodic_selected = pqrs::make_thread_wait();
+    auto resume_periodic = pqrs::make_thread_wait();
+    unsigned int worker_calls = 0;
+    auto d = std::make_shared<dispatcher::dispatcher>(clock, [&](const std::function<void()>& function) {
+      // The start command and initial callback run before the first tick.
+      if (++worker_calls == 3) {
+        periodic_selected->notify();
+        resume_periodic->wait_notice();
+      }
+      function();
+    });
+
+    size_t calls = 0;
+    auto fired = pqrs::make_thread_wait();
+    timer_test t(d, calls, 5ms, [fired] {
+      fired->notify();
+    });
+    fired->wait_notice();
+
+    auto drain_until = [&](dispatcher::time_point when) {
+      auto done = pqrs::make_thread_wait();
+      expect(t.enqueue_to_dispatcher([done] {
+        done->notify();
+      },
+                                     when));
+      done->wait_notice();
+    };
+
+    clock->set_now(dispatcher::time_point(15ms));
+    d->invoke();
+    periodic_selected->wait_notice();
+    t.set_interval(100ms);
+    resume_periodic->notify();
+    drain_until(dispatcher::time_point(15ms));
+    expect(calls == 1u);
+
+    clock->set_now(dispatcher::time_point(114ms));
+    drain_until(dispatcher::time_point(114ms));
+    expect(calls == 1u);
+
+    clock->set_now(dispatcher::time_point(115ms));
+    drain_until(dispatcher::time_point(115ms));
+    expect(calls == 2u);
+  };
+
   "dispatcher.timer"_test = [] {
     std::cout << "dispatcher.timer" << std::endl;
 

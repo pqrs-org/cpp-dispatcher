@@ -46,7 +46,7 @@ public:
       function_ = function;
       interval_ = interval;
 
-      call_function(current_function_id_);
+      call_function(current_function_id_, callback_kind::initial);
     });
   }
 
@@ -65,8 +65,10 @@ public:
     return enabled_;
   }
 
-  // Update the interval.
-  // Any `function` call reserved before calling this method will be canceled, and the `function` will be called after `interval` duration.
+  // Update the interval on the dispatcher. Once the change is processed,
+  // pending periodic callbacks from the old interval are canceled and the
+  // next tick is scheduled using the new interval. The initial callback
+  // queued by start() still runs.
   //
   // Special cases:
   // - A zero or negative interval stops the timer.
@@ -95,15 +97,22 @@ public:
   }
 
 private:
+  enum class callback_kind {
+    initial,
+    periodic,
+  };
+
   // This method is executed in the dispatcher thread.
-  void call_function(int function_id) {
+  void call_function(int function_id, callback_kind kind) {
     if (current_function_id_ != function_id || !function_) {
       return;
     }
 
     // Run the callback separately so it can destroy the timer safely.
-    if (!dispatcher_client_.enqueue_to_dispatcher([function = function_] {
-          function();
+    if (!dispatcher_client_.enqueue_to_dispatcher([this, function = function_, function_id, kind] {
+          if (kind == callback_kind::initial || current_function_id_ == function_id) {
+            function();
+          }
         })) {
       enabled_ = false;
       return;
@@ -117,7 +126,7 @@ private:
   bool enqueue(int function_id) {
     return dispatcher_client_.enqueue_to_dispatcher(
         [this, function_id] {
-          call_function(function_id);
+          call_function(function_id, callback_kind::periodic);
         },
         dispatcher_client_.when_now() + interval_);
   }
