@@ -33,8 +33,14 @@ public:
   }
 
   // First, `function` is called once, and then `function` is called every interval specified by `interval`.
+  // A zero or negative interval stops the timer.
   void start(std::function<void()> function,
              duration interval) {
+    if (interval <= duration::zero()) {
+      stop();
+      return;
+    }
+
     enabled_ = dispatcher_client_.enqueue_to_dispatcher([this, function = std::move(function), interval] {
       ++current_function_id_;
       function_ = function;
@@ -63,10 +69,12 @@ public:
   // Any `function` call reserved before calling this method will be canceled, and the `function` will be called after `interval` duration.
   //
   // Special cases:
-  // - If `interval` == duration::zero(), this method works same as `stop`.
+  // - A zero or negative interval stops the timer.
   // - If `interval` is same as the current interval, this method does nothing.
+  // - While stopped, a positive interval is stored without scheduling callbacks.
+  //   A subsequent `start` uses the interval passed to it.
   void set_interval(duration interval) {
-    if (interval == duration::zero()) {
+    if (interval <= duration::zero()) {
       stop();
     } else {
       if (!dispatcher_client_.enqueue_to_dispatcher([this, interval] {
@@ -77,7 +85,7 @@ public:
             ++current_function_id_;
             interval_ = interval;
 
-            if (!enqueue(current_function_id_)) {
+            if (function_ && !enqueue(current_function_id_)) {
               enabled_ = false;
             }
           })) {
@@ -89,21 +97,16 @@ public:
 private:
   // This method is executed in the dispatcher thread.
   void call_function(int function_id) {
-    if (current_function_id_ != function_id) {
+    if (current_function_id_ != function_id || !function_) {
       return;
     }
 
-    if (function_) {
-      // We should capture function_ to call proper function even if function_ is updated in `start` or `stop` method.
-      auto f = function_;
-
-      // The `function_` call must be wrapped in enqueue_to_dispatcher in order to avoid heap-use-after-free when the timer itself is destroyed in `function_`.
-      if (!dispatcher_client_.enqueue_to_dispatcher([f] {
-            f();
-          })) {
-        enabled_ = false;
-        return;
-      }
+    // Run the callback separately so it can destroy the timer safely.
+    if (!dispatcher_client_.enqueue_to_dispatcher([function = function_] {
+          function();
+        })) {
+      enabled_ = false;
+      return;
     }
 
     if (!enqueue(function_id)) {

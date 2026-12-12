@@ -56,6 +56,74 @@ private:
 void run_timer_test() {
   using namespace boost::ut;
   using namespace boost::ut::literals;
+  using namespace std::chrono_literals;
+
+  "dispatcher.timer stores interval while stopped"_test = [] {
+    namespace dispatcher = pqrs::dispatcher;
+    auto clock = std::make_shared<dispatcher::pseudo_time_source>();
+    clock->set_now(dispatcher::time_point(10ms));
+    std::atomic<unsigned int> worker_calls{0};
+    auto d = std::make_shared<dispatcher::dispatcher>(clock, [&](const std::function<void()>& function) {
+      ++worker_calls;
+      function();
+    });
+    size_t calls = 0;
+    timer_test t(d, calls, 1ms, [] {}, false);
+
+    auto drain_until = [&](dispatcher::time_point when) {
+      auto done = pqrs::make_thread_wait();
+      expect(t.enqueue_to_dispatcher([done] {
+        done->notify();
+      },
+                                     when));
+      done->wait_notice();
+    };
+
+    t.set_interval(1ms);
+    drain_until(dispatcher::time_point(10ms));
+    const auto calls_before_advancing = worker_calls.load();
+    clock->set_now(dispatcher::time_point(20ms));
+    drain_until(dispatcher::time_point(20ms));
+    expect(worker_calls.load() == calls_before_advancing + 1u);
+    expect(!t.enabled());
+    expect(calls == 0u);
+
+    auto fired = pqrs::make_thread_wait();
+    t.start(5ms, [fired] {
+      fired->notify();
+    });
+    fired->wait_notice();
+    expect(t.enabled());
+    expect(calls == 1u);
+  };
+
+  "dispatcher.timer stops for nonpositive intervals"_test = [] {
+    namespace dispatcher = pqrs::dispatcher;
+    for (auto interval : {0ms, -1ms}) {
+      auto clock = std::make_shared<dispatcher::pseudo_time_source>();
+      clock->set_now(dispatcher::time_point(10ms));
+      auto d = std::make_shared<dispatcher::dispatcher>(clock);
+      size_t calls = 0;
+      auto fired = pqrs::make_thread_wait();
+      timer_test t(d, calls, 100ms, [fired] {
+        fired->notify();
+      });
+      fired->wait_notice();
+
+      t.set_interval(interval);
+      expect(!t.enabled());
+      t.start(interval, [] {});
+      expect(!t.enabled());
+
+      auto drained = pqrs::make_thread_wait();
+      expect(t.enqueue_to_dispatcher([drained] {
+        drained->notify();
+      }));
+      drained->wait_notice();
+      d->terminate();
+      expect(calls == 1u);
+    }
+  };
 
   "dispatcher.timer"_test = [] {
     std::cout << "dispatcher.timer" << std::endl;
