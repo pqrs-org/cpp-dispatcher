@@ -276,6 +276,33 @@ void run_dispatcher_test() {
     expect(worker_finished.load());
   };
 
+  "dispatcher.only_active_worker_is_dispatcher_thread"_test = [] {
+    auto time_source = std::make_shared<pqrs::dispatcher::pseudo_time_source>();
+    pqrs::dispatcher::dispatcher d(time_source);
+    pqrs::dispatcher::dispatcher other(time_source);
+    auto object_id = pqrs::dispatcher::make_new_object_id();
+    expect(dispatcher_test_access::attach(d, object_id));
+
+    auto checked = pqrs::make_thread_wait();
+    expect(dispatcher_test_access::enqueue(d, object_id, [&] {
+      expect(d.dispatcher_thread());
+      expect(!other.dispatcher_thread());
+      checked->notify();
+    }));
+    checked->wait_notice();
+    d.terminate();
+
+    for (int i = 0; i < 16; ++i) {
+      std::thread caller([&] {
+        const auto on_dispatcher = d.dispatcher_thread();
+        if (expect(!on_dispatcher)) {
+          d.terminate();
+        }
+      });
+      caller.join();
+    }
+  };
+
   "dispatcher.destructor_releases_pending_captures_before_state"_test = [] {
     auto time_source = std::make_shared<pqrs::dispatcher::pseudo_time_source>();
     auto object_id = pqrs::dispatcher::make_new_object_id();

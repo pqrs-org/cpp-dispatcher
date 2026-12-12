@@ -13,6 +13,8 @@ static_assert(!std::is_constructible_v<pqrs::dispatcher::extra::dispatcher_clien
 static_assert(!publicly_detachable<pqrs::dispatcher::extra::dispatcher_client>);
 
 class test_task final : public pqrs::dispatcher::extra::dispatcher_client {
+  static_assert(std::is_const_v<decltype(weak_dispatcher_)>);
+
 public:
   using dispatcher_client::can_enqueue_to_dispatcher;
 

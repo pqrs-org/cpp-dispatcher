@@ -92,7 +92,8 @@ protected:
     return false;
   }
 
-  std::weak_ptr<dispatcher> weak_dispatcher_;
+  // Registration stays with the dispatcher selected at construction.
+  const std::weak_ptr<dispatcher> weak_dispatcher_;
 
 private:
   object_id object_id_{make_new_object_id()};

@@ -51,7 +51,6 @@ public:
              execution_wrapper execution_wrapper)
       : weak_time_source_(std::move(weak_time_source)),
         execution_wrapper_(std::move(execution_wrapper)) {
-    worker_thread_id_wait_->wait_notice();
   }
 
   ~dispatcher() noexcept {
@@ -80,7 +79,7 @@ public:
   }
 
   [[nodiscard]] bool dispatcher_thread() const noexcept {
-    return std::this_thread::get_id() == worker_thread_id_;
+    return current_dispatcher_ == this;
   }
 
   // Stop accepting work and join the worker. Pending ordinary tasks are
@@ -271,9 +270,6 @@ private:
   };
 
   void run_worker() {
-    worker_thread_id_ = std::this_thread::get_id();
-    worker_thread_id_wait_->notify();
-
     while (true) {
       std::unique_ptr<entry> e;
 
@@ -355,8 +351,7 @@ private:
   std::weak_ptr<time_source> weak_time_source_;
   mutable std::mutex weak_time_source_mutex_;
 
-  std::thread::id worker_thread_id_;
-  std::shared_ptr<thread_wait> worker_thread_id_wait_{make_thread_wait()};
+  inline static thread_local const dispatcher* current_dispatcher_{nullptr};
 
   std::deque<std::unique_ptr<entry>> queue_;
   std::deque<std::unique_ptr<entry>> cleanup_queue_;
@@ -381,7 +376,9 @@ private:
 
   // Start the worker after all members it uses have been initialized.
   std::thread worker_thread_{[this] {
+    current_dispatcher_ = this;
     run_worker();
+    current_dispatcher_ = nullptr;
   }};
 };
 } // namespace pqrs::dispatcher
