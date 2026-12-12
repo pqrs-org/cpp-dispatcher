@@ -1,3 +1,4 @@
+#include "dispatcher_test_access.hpp"
 #include <boost/ut.hpp>
 #include <iostream>
 #include <pqrs/dispatcher.hpp>
@@ -56,17 +57,17 @@ void dispatcher_recursive_function(pqrs::dispatcher::dispatcher& d,
                                    size_t& count) {
   ++count;
   if (count < 5) {
-    boost::ut::expect(d.enqueue(
-        id,
-        [&d, &id, &count] {
-          dispatcher_recursive_function(d, id, count);
-        }));
+    boost::ut::expect(dispatcher_test_access::enqueue(d,
+                                                      id,
+                                                      [&d, &id, &count] {
+                                                        dispatcher_recursive_function(d, id, count);
+                                                      }));
   } else if (count == 5) {
-    boost::ut::expect(d.enqueue(
-        id,
-        [] {
-          std::cout << "dispatcher_recursive_function finished" << std::endl;
-        }));
+    boost::ut::expect(dispatcher_test_access::enqueue(d,
+                                                      id,
+                                                      [] {
+                                                        std::cout << "dispatcher_recursive_function finished" << std::endl;
+                                                      }));
   }
 }
 
@@ -79,7 +80,7 @@ public:
 
     dispatcher_ = std::make_unique<pqrs::dispatcher::dispatcher>(time_source_);
 
-    boost::ut::expect(dispatcher_->attach(object_id_));
+    boost::ut::expect(dispatcher_test_access::attach(*dispatcher_, object_id_));
   }
 
   ~dispatcher_recursive_class() {
@@ -88,16 +89,16 @@ public:
   }
 
   void enqueue() {
-    boost::ut::expect(dispatcher_->enqueue(
-        object_id_,
-        [this] {
-          boost::ut::expect(dispatcher_->enqueue(
-              object_id_,
-              [this] {
-                ++count_;
-                std::cout << "dispatcher_recursive_class finished" << std::endl;
-              }));
-        }));
+    boost::ut::expect(dispatcher_test_access::enqueue(*dispatcher_,
+                                                      object_id_,
+                                                      [this] {
+                                                        boost::ut::expect(dispatcher_test_access::enqueue(*dispatcher_,
+                                                                                                          object_id_,
+                                                                                                          [this] {
+                                                                                                            ++count_;
+                                                                                                            std::cout << "dispatcher_recursive_class finished" << std::endl;
+                                                                                                          }));
+                                                      }));
   }
 
 private:
@@ -171,11 +172,11 @@ void run_dispatcher_recursive_test() {
 
       auto object_id1 = pqrs::dispatcher::make_new_object_id();
       auto object_id2 = pqrs::dispatcher::make_new_object_id();
-      expect(d.attach(object_id1));
-      expect(d.attach(object_id2));
+      expect(dispatcher_test_access::attach(d, object_id1));
+      expect(dispatcher_test_access::attach(d, object_id2));
 
-      d.detach(object_id1, [&] {
-        expect(d.detach(object_id2));
+      dispatcher_test_access::detach(d, object_id1, [&] {
+        expect(dispatcher_test_access::detach(d, object_id2));
       });
 
       d.terminate();
@@ -189,21 +190,21 @@ void run_dispatcher_recursive_test() {
       auto object_id1 = pqrs::dispatcher::make_new_object_id();
       auto object_id2 = pqrs::dispatcher::make_new_object_id();
       auto object_id3 = pqrs::dispatcher::make_new_object_id();
-      expect(d.attach(object_id1));
-      expect(d.attach(object_id2));
-      expect(d.attach(object_id3));
+      expect(dispatcher_test_access::attach(d, object_id1));
+      expect(dispatcher_test_access::attach(d, object_id2));
+      expect(dispatcher_test_access::attach(d, object_id3));
 
-      expect(d.enqueue(
-          object_id3,
-          [&] {
-            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      expect(dispatcher_test_access::enqueue(d,
+                                             object_id3,
+                                             [&] {
+                                               std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
-            expect(d.detach(object_id2));
-          }));
+                                               expect(dispatcher_test_access::detach(d, object_id2));
+                                             }));
 
       std::this_thread::sleep_for(std::chrono::milliseconds(500));
 
-      expect(d.detach(object_id1));
+      expect(dispatcher_test_access::detach(d, object_id1));
 
       d.terminate();
     }
@@ -223,13 +224,13 @@ void run_dispatcher_recursive_test() {
         pqrs::dispatcher::dispatcher d(time_source);
 
         auto object_id = pqrs::dispatcher::make_new_object_id();
-        expect(d.attach(object_id));
+        expect(dispatcher_test_access::attach(d, object_id));
 
-        expect(d.enqueue(
-            object_id,
-            [&] {
-              dispatcher_recursive_function(d, object_id, count);
-            }));
+        expect(dispatcher_test_access::enqueue(d,
+                                               object_id,
+                                               [&] {
+                                                 dispatcher_recursive_function(d, object_id, count);
+                                               }));
 
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
 

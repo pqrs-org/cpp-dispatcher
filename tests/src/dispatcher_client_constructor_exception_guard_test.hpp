@@ -14,6 +14,8 @@ static_assert(!publicly_detachable<pqrs::dispatcher::extra::dispatcher_client>);
 
 class test_task final : public pqrs::dispatcher::extra::dispatcher_client {
 public:
+  using dispatcher_client::can_enqueue_to_dispatcher;
+
   explicit test_task(std::weak_ptr<pqrs::dispatcher::dispatcher> dispatcher)
       : dispatcher_client(dispatcher) {
   }
@@ -83,9 +85,14 @@ void run_dispatcher_client_constructor_exception_guard_test() {
       ++calls;
     };
 
+    expect(client.can_enqueue_to_dispatcher());
     expect(client.detach_with_cleanup(cleanup));
+    expect(!client.can_enqueue_to_dispatcher());
+    expect(!client.attached());
     expect(!client.detach_with_cleanup(cleanup));
     dispatcher->terminate();
+    expect(stopped_client.attached());
+    expect(!stopped_client.can_enqueue_to_dispatcher());
     expect(!stopped_client.detach_with_cleanup(cleanup));
     expect(!stopped_client.attached());
     dispatcher.reset();

@@ -10,3 +10,4 @@ clean:
 
 run:
 	./build/test
+	./build/test --shared-dispatcher-exit

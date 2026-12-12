@@ -1,3 +1,4 @@
+#include "dispatcher_test_access.hpp"
 #include <boost/ut.hpp>
 #include <future>
 #include <iostream>
@@ -44,13 +45,11 @@ void run_dispatcher_when_test() {
     auto result = ran.get_future();
     dispatcher::dispatcher d(source);
     auto id = dispatcher::make_new_object_id();
-    expect(d.attach(id));
-    expect(d.enqueue(
-        id,
-        [&] {
-          ran.set_value();
-        },
-        deadline));
+    expect(dispatcher_test_access::attach(d, id));
+    expect(dispatcher_test_access::enqueue(d, id, [&] {
+      ran.set_value();
+    },
+                                           deadline));
 
     sampled.wait();
     d.invoke();
@@ -67,7 +66,7 @@ void run_dispatcher_when_test() {
     const auto nested_id = dispatcher::make_new_object_id();
     dispatcher::dispatcher d(std::weak_ptr<dispatcher::time_source>{});
     auto source = std::make_shared<dispatcher_when_test::callback_time_source>([&] {
-      d.attach(nested_id);
+      dispatcher_test_access::attach(d, nested_id);
       return deadline;
     });
     d.set_weak_time_source(source);
@@ -75,16 +74,14 @@ void run_dispatcher_when_test() {
     std::promise<void> ran;
     auto result = ran.get_future();
     auto id = dispatcher::make_new_object_id();
-    expect(d.attach(id));
-    expect(d.enqueue(
-        id,
-        [&] {
-          ran.set_value();
-        },
-        deadline));
+    expect(dispatcher_test_access::attach(d, id));
+    expect(dispatcher_test_access::enqueue(d, id, [&] {
+      ran.set_value();
+    },
+                                           deadline));
     expect(result.wait_for(2s) == std::future_status::ready);
     d.terminate();
-    expect(d.attached(nested_id));
+    expect(dispatcher_test_access::attached(d, nested_id));
   };
 
   "dispatcher.when"_test = [] {
@@ -99,68 +96,60 @@ void run_dispatcher_when_test() {
         pqrs::dispatcher::dispatcher d(time_source);
 
         auto object_id = pqrs::dispatcher::make_new_object_id();
-        expect(d.attach(object_id));
+        expect(dispatcher_test_access::attach(d, object_id));
 
         time_source->set_now(pqrs::dispatcher::time_point(std::chrono::milliseconds(0)));
 
-        expect(d.enqueue(
-            object_id,
-            [&string] {
-              string += "a";
-            }));
+        expect(dispatcher_test_access::enqueue(d,
+                                               object_id,
+                                               [&string] {
+                                                 string += "a";
+                                               }));
 
-        expect(d.enqueue(
-            object_id,
-            [&string] {
-              string += "b";
-            }));
+        expect(dispatcher_test_access::enqueue(d,
+                                               object_id,
+                                               [&string] {
+                                                 string += "b";
+                                               }));
 
         auto wait_c = pqrs::make_thread_wait();
-        expect(d.enqueue(
-            object_id,
-            [&string, wait_c] {
-              string += "c";
-              wait_c->notify();
-            },
-            pqrs::dispatcher::time_point(std::chrono::milliseconds(500))));
+        expect(dispatcher_test_access::enqueue(d, object_id, [&string, wait_c] {
+          string += "c";
+          wait_c->notify();
+        },
+                                               pqrs::dispatcher::time_point(std::chrono::milliseconds(500))));
 
         auto wait_d = pqrs::make_thread_wait();
-        expect(d.enqueue(
-            object_id,
-            [&string, wait_d] {
-              string += "d";
-              wait_d->notify();
-            }));
+        expect(dispatcher_test_access::enqueue(d,
+                                               object_id,
+                                               [&string, wait_d] {
+                                                 string += "d";
+                                                 wait_d->notify();
+                                               }));
 
         wait_d->wait_notice();
         expect(string == "abd");
 
         // Enqueue new entry while dispatcher is waiting.
 
-        expect(d.enqueue(
-            object_id,
-            [&string] {
-              string += "e";
-            },
-            pqrs::dispatcher::time_point(std::chrono::milliseconds(100))));
+        expect(dispatcher_test_access::enqueue(d, object_id, [&string] {
+          string += "e";
+        },
+                                               pqrs::dispatcher::time_point(std::chrono::milliseconds(100))));
 
         auto wait_f = pqrs::make_thread_wait();
-        expect(d.enqueue(
-            object_id,
-            [&string, wait_f] {
-              string += "f";
-              wait_f->notify();
-            },
-            pqrs::dispatcher::time_point(std::chrono::milliseconds(200))));
+        expect(dispatcher_test_access::enqueue(d, object_id, [&string, wait_f] {
+          string += "f";
+          wait_f->notify();
+        },
+                                               pqrs::dispatcher::time_point(std::chrono::milliseconds(200))));
 
         auto wait_g = pqrs::make_thread_wait();
-        expect(d.enqueue(
-            object_id,
-            [&string, wait_g] {
-              string += "g";
-              wait_g->notify();
-            },
-            pqrs::dispatcher::time_point(std::chrono::milliseconds(600))));
+        expect(dispatcher_test_access::enqueue(d, object_id, [&string, wait_g] {
+          string += "g";
+          wait_g->notify();
+        },
+                                               pqrs::dispatcher::time_point(std::chrono::milliseconds(600))));
 
         time_source->set_now(pqrs::dispatcher::time_point(std::chrono::milliseconds(200)));
         d.invoke();

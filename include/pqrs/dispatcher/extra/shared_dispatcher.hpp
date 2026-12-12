@@ -12,6 +12,14 @@
 namespace pqrs::dispatcher::extra::detail {
 class shared_dispatcher final {
 public:
+  ~shared_dispatcher() {
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      shutting_down_ = true;
+    }
+    terminate();
+  }
+
   void initialize(dispatcher::execution_wrapper execution_wrapper = {}) {
     std::unique_lock<std::mutex> lock(mutex_);
 
@@ -22,6 +30,10 @@ public:
     cv_.wait(lock, [this] {
       return !terminating_;
     });
+
+    if (shutting_down_) {
+      return;
+    }
 
     if (!time_source_) {
       time_source_ = std::make_shared<hardware_time_source>();
@@ -68,16 +80,14 @@ public:
     return dispatcher_;
   }
 
-  [[nodiscard]] static std::shared_ptr<shared_dispatcher> get_shared_dispatcher() {
-    static std::mutex mutex;
-    std::lock_guard<std::mutex> lock(mutex);
-
-    static std::shared_ptr<shared_dispatcher> p;
-    if (!p) {
-      p = std::make_shared<shared_dispatcher>();
-    }
-
-    return p;
+  [[nodiscard]] static shared_dispatcher& instance() {
+    static auto holder = [] {
+      // Pending callbacks can own object IDs. Keep the registry alive
+      // through the holder's destructor, which can release those callbacks.
+      (void)active_object_id_count();
+      return shared_dispatcher{};
+    }();
+    return holder;
   }
 
 private:
@@ -86,23 +96,21 @@ private:
   mutable std::mutex mutex_;
   std::condition_variable cv_;
   bool terminating_{false};
+  bool shutting_down_{false};
 };
 
 } // namespace pqrs::dispatcher::extra::detail
 
 namespace pqrs::dispatcher::extra {
 inline void initialize_shared_dispatcher(dispatcher::execution_wrapper execution_wrapper = {}) {
-  auto p = detail::shared_dispatcher::get_shared_dispatcher();
-  p->initialize(std::move(execution_wrapper));
+  detail::shared_dispatcher::instance().initialize(std::move(execution_wrapper));
 }
 
 inline void terminate_shared_dispatcher() {
-  auto p = detail::shared_dispatcher::get_shared_dispatcher();
-  p->terminate();
+  detail::shared_dispatcher::instance().terminate();
 }
 
 [[nodiscard]] inline std::shared_ptr<dispatcher> get_shared_dispatcher() {
-  auto p = detail::shared_dispatcher::get_shared_dispatcher();
-  return p->get_dispatcher();
+  return detail::shared_dispatcher::instance().get_dispatcher();
 }
 } // namespace pqrs::dispatcher::extra

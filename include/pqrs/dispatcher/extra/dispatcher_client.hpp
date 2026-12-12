@@ -61,6 +61,14 @@ public:
   }
 
 protected:
+  // A snapshot of enqueue availability. A later enqueue can still fail.
+  [[nodiscard]] bool can_enqueue_to_dispatcher() const {
+    if (auto d = weak_dispatcher_.lock()) {
+      return d->can_enqueue(object_id_);
+    }
+    return false;
+  }
+
   explicit dispatcher_client(std::weak_ptr<dispatcher> weak_dispatcher = get_shared_dispatcher())
       : weak_dispatcher_(std::move(weak_dispatcher)) {
     if (auto d = weak_dispatcher_.lock()) {
@@ -85,6 +93,8 @@ protected:
   }
 
   std::weak_ptr<dispatcher> weak_dispatcher_;
+
+private:
   object_id object_id_{make_new_object_id()};
 };
 } // namespace pqrs::dispatcher::extra

@@ -1,3 +1,4 @@
+#include "dispatcher_test_access.hpp"
 #include <atomic>
 #include <boost/ut.hpp>
 #include <iostream>
@@ -19,23 +20,23 @@ void run_dispatcher_detach_test() {
       pqrs::dispatcher::dispatcher d(time_source);
 
       auto object_id = pqrs::dispatcher::make_new_object_id();
-      expect(d.attach(object_id));
+      expect(dispatcher_test_access::attach(d, object_id));
 
-      expect(d.enqueue(
-          object_id,
-          [&] {
-            std::this_thread::sleep_for(std::chrono::milliseconds(100));
-          }));
+      expect(dispatcher_test_access::enqueue(d,
+                                             object_id,
+                                             [&] {
+                                               std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                                             }));
 
-      expect(d.enqueue(
-          object_id,
-          [&] {
-            ++count;
-          }));
+      expect(dispatcher_test_access::enqueue(d,
+                                             object_id,
+                                             [&] {
+                                               ++count;
+                                             }));
 
       // `detach` cancel queued functions.
 
-      expect(d.detach(object_id));
+      expect(dispatcher_test_access::detach(d, object_id));
 
       expect(count == 0);
 
@@ -54,16 +55,16 @@ void run_dispatcher_detach_test() {
       pqrs::dispatcher::dispatcher d(time_source);
 
       auto object_id = pqrs::dispatcher::make_new_object_id();
-      expect(d.attach(object_id));
+      expect(dispatcher_test_access::attach(d, object_id));
 
       expect(count == 0);
 
-      d.detach(
-          object_id,
-          [&] {
-            std::this_thread::sleep_for(std::chrono::milliseconds(100));
-            ++count;
-          });
+      dispatcher_test_access::detach(d,
+                                     object_id,
+                                     [&] {
+                                       std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                                       ++count;
+                                     });
 
       expect(count == 1);
 
@@ -78,18 +79,18 @@ void run_dispatcher_detach_test() {
       pqrs::dispatcher::dispatcher d(time_source);
 
       auto object_id = pqrs::dispatcher::make_new_object_id();
-      expect(d.attach(object_id));
+      expect(dispatcher_test_access::attach(d, object_id));
 
-      expect(d.enqueue(
-          object_id,
-          [&] {
-            d.detach(
-                object_id,
-                [&] {
-                  std::this_thread::sleep_for(std::chrono::milliseconds(100));
-                  ++count;
-                });
-          }));
+      expect(dispatcher_test_access::enqueue(d,
+                                             object_id,
+                                             [&] {
+                                               dispatcher_test_access::detach(d,
+                                                                              object_id,
+                                                                              [&] {
+                                                                                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                                                                                ++count;
+                                                                              });
+                                             }));
 
       expect(count == 0);
 
@@ -109,7 +110,7 @@ void run_dispatcher_detach_test() {
       pqrs::dispatcher::dispatcher d(time_source);
 
       auto object_id = pqrs::dispatcher::make_new_object_id();
-      expect(d.attach(object_id));
+      expect(dispatcher_test_access::attach(d, object_id));
 
       auto ready = pqrs::make_thread_wait();
 
@@ -118,18 +119,18 @@ void run_dispatcher_detach_test() {
         d.terminate();
       });
 
-      expect(d.enqueue(
-          object_id,
-          [&] {
-            d.detach(
-                object_id,
-                [&] {
-                  std::this_thread::sleep_for(std::chrono::milliseconds(100));
-                  ++count;
-                });
+      expect(dispatcher_test_access::enqueue(d,
+                                             object_id,
+                                             [&] {
+                                               dispatcher_test_access::detach(d,
+                                                                              object_id,
+                                                                              [&] {
+                                                                                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                                                                                ++count;
+                                                                              });
 
-            ready->notify();
-          }));
+                                               ready->notify();
+                                             }));
 
       terminate_thread.join();
 
@@ -147,13 +148,13 @@ void run_dispatcher_detach_test() {
         }
 
         auto object_id = pqrs::dispatcher::make_new_object_id();
-        expect(d.attach(object_id));
+        expect(dispatcher_test_access::attach(d, object_id));
 
-        d.detach(
-            object_id,
-            [&] {
-              std::this_thread::sleep_for(std::chrono::milliseconds(10));
-            });
+        dispatcher_test_access::detach(d,
+                                       object_id,
+                                       [&] {
+                                         std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                                       });
       }
 
       std::cout << std::endl;
@@ -173,18 +174,18 @@ void run_dispatcher_detach_test() {
       pqrs::dispatcher::dispatcher d(time_source);
 
       auto object_id = pqrs::dispatcher::make_new_object_id();
-      expect(d.attach(object_id));
+      expect(dispatcher_test_access::attach(d, object_id));
 
-      expect(d.enqueue(
-          object_id,
-          [&count] {
-            std::this_thread::sleep_for(std::chrono::milliseconds(200));
-            ++count;
-          }));
+      expect(dispatcher_test_access::enqueue(d,
+                                             object_id,
+                                             [&count] {
+                                               std::this_thread::sleep_for(std::chrono::milliseconds(200));
+                                               ++count;
+                                             }));
 
       std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
-      expect(d.detach(object_id));
+      expect(dispatcher_test_access::detach(d, object_id));
 
       expect(count == 1);
 
@@ -197,16 +198,84 @@ void run_dispatcher_detach_test() {
       pqrs::dispatcher::dispatcher d(time_source);
 
       auto object_id = pqrs::dispatcher::make_new_object_id();
-      expect(d.attach(object_id));
+      expect(dispatcher_test_access::attach(d, object_id));
 
-      expect(d.enqueue(
-          object_id,
-          [&] {
-            expect(d.detach(object_id));
-          }));
+      expect(dispatcher_test_access::enqueue(d,
+                                             object_id,
+                                             [&] {
+                                               expect(dispatcher_test_access::detach(d, object_id));
+                                             }));
 
       d.terminate();
     }
+  };
+
+  "dispatcher.detach_cancels_callback_pending_inside_wrapper"_test = [] {
+    auto time_source = std::make_shared<pqrs::dispatcher::pseudo_time_source>();
+    auto entered_wrapper = pqrs::make_thread_wait();
+    auto resume_wrapper = pqrs::make_thread_wait();
+    pqrs::dispatcher::dispatcher d(time_source, [&](const std::function<void()>& function) {
+      entered_wrapper->notify();
+      resume_wrapper->wait_notice();
+      function();
+    });
+
+    auto object_id = pqrs::dispatcher::make_new_object_id();
+    expect(dispatcher_test_access::attach(d, object_id));
+    bool callback_ran = false;
+    expect(dispatcher_test_access::enqueue(d, object_id, [&] {
+      callback_ran = true;
+    }));
+    entered_wrapper->wait_notice();
+
+    bool detached = false;
+    std::thread detach_thread([&] {
+      detached = dispatcher_test_access::detach(d, object_id);
+    });
+    while (dispatcher_test_access::attached(d, object_id)) {
+      std::this_thread::yield();
+    }
+
+    resume_wrapper->notify();
+    detach_thread.join();
+    d.terminate();
+    expect(detached);
+    expect(!callback_ran);
+  };
+
+  "dispatcher.duplicate_detach_does_not_wait"_test = [] {
+    auto time_source = std::make_shared<pqrs::dispatcher::pseudo_time_source>();
+    pqrs::dispatcher::dispatcher d(time_source);
+    auto object_id = pqrs::dispatcher::make_new_object_id();
+    expect(dispatcher_test_access::attach(d, object_id));
+
+    auto started = pqrs::make_thread_wait();
+    auto release = pqrs::make_thread_wait();
+    expect(dispatcher_test_access::enqueue(d, object_id, [=] {
+      started->notify();
+      release->wait_notice();
+    }));
+    started->wait_notice();
+
+    bool first_detached = false;
+    std::thread first([&] {
+      first_detached = dispatcher_test_access::detach(d, object_id);
+    });
+    while (dispatcher_test_access::attached(d, object_id)) {
+      std::this_thread::yield();
+    }
+
+    bool duplicate_cleanup_ran = false;
+    expect(!dispatcher_test_access::detach(d, object_id));
+    expect(!dispatcher_test_access::detach(d, object_id, [&] {
+      duplicate_cleanup_ran = true;
+    }));
+
+    release->notify();
+    first.join();
+    expect(first_detached);
+    expect(!duplicate_cleanup_ran);
+    d.terminate();
   };
 
   "dispatcher.detach_releases_captures_outside_lock"_test = [] {
@@ -214,12 +283,12 @@ void run_dispatcher_detach_test() {
     pqrs::dispatcher::dispatcher d(time_source);
     auto object_id = pqrs::dispatcher::make_new_object_id();
     auto blocker_id = pqrs::dispatcher::make_new_object_id();
-    expect(d.attach(object_id));
-    expect(d.attach(blocker_id));
+    expect(dispatcher_test_access::attach(d, object_id));
+    expect(dispatcher_test_access::attach(d, blocker_id));
 
     auto started = pqrs::make_thread_wait();
     auto release = pqrs::make_thread_wait();
-    expect(d.enqueue(blocker_id, [=] {
+    expect(dispatcher_test_access::enqueue(d, blocker_id, [=] {
       started->notify();
       release->wait_notice();
     }));
@@ -227,13 +296,13 @@ void run_dispatcher_detach_test() {
 
     std::atomic<bool> checked{false};
     auto captured = std::shared_ptr<int>(new int, [&](int* p) {
-      checked = !d.attached(object_id);
+      checked = !dispatcher_test_access::attached(d, object_id);
       delete p;
     });
-    expect(d.enqueue(object_id, [captured] {}));
+    expect(dispatcher_test_access::enqueue(d, object_id, [captured] {}));
     captured.reset();
 
-    expect(d.detach(object_id));
+    expect(dispatcher_test_access::detach(d, object_id));
     expect(checked.load());
     release->notify();
     d.terminate();
@@ -244,12 +313,12 @@ void run_dispatcher_detach_test() {
     pqrs::dispatcher::dispatcher d(time_source);
     auto blocker_id = pqrs::dispatcher::make_new_object_id();
     auto cleanup_id = pqrs::dispatcher::make_new_object_id();
-    expect(d.attach(blocker_id));
-    expect(d.attach(cleanup_id));
+    expect(dispatcher_test_access::attach(d, blocker_id));
+    expect(dispatcher_test_access::attach(d, cleanup_id));
 
     auto started = pqrs::make_thread_wait();
     auto release = pqrs::make_thread_wait();
-    expect(d.enqueue(blocker_id, [=] {
+    expect(dispatcher_test_access::enqueue(d, blocker_id, [=] {
       started->notify();
       release->wait_notice();
     }));
@@ -259,7 +328,7 @@ void run_dispatcher_detach_test() {
     std::atomic<bool> cleaned{false};
     bool detached = false;
     std::thread detach_thread([&] {
-      detached = d.detach(cleanup_id, [&, marker] {
+      detached = dispatcher_test_access::detach(d, cleanup_id, [&, marker] {
         cleaned = true;
       });
     });
@@ -271,17 +340,15 @@ void run_dispatcher_detach_test() {
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
 
     bool ordinary_task_ran = false;
-    expect(d.enqueue(
-        blocker_id,
-        [&] {
-          ordinary_task_ran = true;
-        },
-        pqrs::dispatcher::time_point{}));
+    expect(dispatcher_test_access::enqueue(d, blocker_id, [&] {
+      ordinary_task_ran = true;
+    },
+                                           pqrs::dispatcher::time_point{}));
 
     std::thread terminate_thread([&] {
       d.terminate();
     });
-    while (d.attach(blocker_id)) {
+    while (dispatcher_test_access::attach(d, blocker_id)) {
       std::this_thread::yield();
     }
     release->notify();
@@ -304,16 +371,16 @@ void run_dispatcher_detach_test() {
     });
 
     auto object_id = pqrs::dispatcher::make_new_object_id();
-    expect(d.attach(object_id));
+    expect(dispatcher_test_access::attach(d, object_id));
     expect(throws<std::runtime_error>([&] {
-      d.detach(object_id, [] {
+      dispatcher_test_access::detach(d, object_id, [] {
         throw std::runtime_error("cleanup");
       });
     }));
-    expect(!d.attached(object_id));
+    expect(!dispatcher_test_access::attached(d, object_id));
 
-    expect(d.attach(object_id));
-    expect(d.detach(object_id, [] {}));
+    expect(dispatcher_test_access::attach(d, object_id));
+    expect(dispatcher_test_access::detach(d, object_id, [] {}));
     d.terminate();
   };
 
@@ -321,14 +388,14 @@ void run_dispatcher_detach_test() {
     auto time_source = std::make_shared<pqrs::dispatcher::pseudo_time_source>();
     pqrs::dispatcher::dispatcher d(time_source);
     auto object_id = pqrs::dispatcher::make_new_object_id();
-    expect(d.attach(object_id));
+    expect(dispatcher_test_access::attach(d, object_id));
     d.terminate();
 
     bool cleaned = false;
-    expect(!d.detach(object_id, [&] {
+    expect(!dispatcher_test_access::detach(d, object_id, [&] {
       cleaned = true;
     }));
     expect(!cleaned);
-    expect(!d.attached(object_id));
+    expect(!dispatcher_test_access::attached(d, object_id));
   };
 }
