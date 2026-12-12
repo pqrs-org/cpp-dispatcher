@@ -351,6 +351,17 @@ private:
   std::weak_ptr<time_source> weak_time_source_;
   mutable std::mutex weak_time_source_mutex_;
 
+  // Each thread has its own copy, initially null. A worker sets its copy once
+  // before entering run_worker() and clears it when the loop exits, even if
+  // the dispatcher instance is still alive. Other threads keep a null copy.
+  //
+  // With two dispatcher instances A and B:
+  //
+  // Calling thread | current_dispatcher_ | A.dispatcher_thread() | B.dispatcher_thread()
+  // ---------------|---------------------|-----------------------|----------------------
+  // Main thread    | nullptr             | false                 | false
+  // A's worker     | &A                  | true                  | false
+  // B's worker     | &B                  | false                 | true
   inline static thread_local const dispatcher* current_dispatcher_{nullptr};
 
   std::deque<std::unique_ptr<entry>> queue_;
