@@ -75,10 +75,13 @@ protected:
     }
   }
 
-  void detach_from_dispatcher(std::function<void()> function) const {
+  // Returns true if cleanup ran to completion. A false result can still mean
+  // that the client was detached, but its cleanup could not be scheduled.
+  bool detach_from_dispatcher(std::function<void()> function) const {
     if (auto d = weak_dispatcher_.lock()) {
-      d->detach(object_id_, function);
+      return d->detach(object_id_, std::move(function));
     }
+    return false;
   }
 
   std::weak_ptr<dispatcher> weak_dispatcher_;

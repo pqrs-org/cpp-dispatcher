@@ -1,6 +1,7 @@
 #include <atomic>
 #include <boost/ut.hpp>
 #include <iostream>
+#include <latch>
 #include <pqrs/dispatcher.hpp>
 #include <stdexcept>
 
@@ -238,6 +239,59 @@ void run_dispatcher_test() {
     shared.initialize();
     expect(shared.get_dispatcher() != d);
     shared.terminate();
+  };
+
+  "dispatcher.concurrent_terminate"_test = [] {
+    auto time_source = std::make_shared<pqrs::dispatcher::pseudo_time_source>();
+    pqrs::dispatcher::dispatcher d(time_source);
+    auto object_id = pqrs::dispatcher::make_new_object_id();
+    expect(d.attach(object_id));
+
+    std::latch worker_started(1);
+    std::latch release_worker(1);
+    std::latch callers_ready(2);
+    std::atomic<bool> worker_finished{false};
+    expect(d.enqueue(object_id, [&] {
+      worker_started.count_down();
+      release_worker.wait();
+      worker_finished = true;
+    }));
+    worker_started.wait();
+
+    auto terminate = [&] {
+      callers_ready.arrive_and_wait();
+      d.terminate();
+    };
+    std::thread first(terminate);
+    std::thread second(terminate);
+
+    while (d.attach(object_id)) {
+      std::this_thread::yield();
+    }
+    release_worker.count_down();
+    first.join();
+    second.join();
+
+    expect(worker_finished.load());
+  };
+
+  "dispatcher.destructor_releases_pending_captures_before_state"_test = [] {
+    auto time_source = std::make_shared<pqrs::dispatcher::pseudo_time_source>();
+    auto object_id = pqrs::dispatcher::make_new_object_id();
+    auto d = std::make_unique<pqrs::dispatcher::dispatcher>(time_source);
+    expect(d->attach(object_id));
+
+    bool released = false;
+    auto captured = std::shared_ptr<int>(new int, [&, dispatcher = d.get()](int* p) {
+      released = dispatcher->attached(object_id) && dispatcher->detach(object_id);
+      delete p;
+    });
+    expect(d->enqueue(object_id, [captured] {}, pqrs::dispatcher::time_point(std::chrono::hours(1))));
+    captured.reset();
+    d->terminate();
+    d.reset();
+
+    expect(released);
   };
 
   "dispatcher.ignore_enqueue_after_terminate"_test = [] {

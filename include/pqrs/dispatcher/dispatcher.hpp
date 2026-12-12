@@ -47,6 +47,10 @@ public:
     if (worker_thread_.joinable()) {
       terminate();
     }
+
+    // Release captures before destroying the state they may call back into.
+    decltype(queue_) canceled_entries;
+    canceled_entries.swap(queue_);
   }
 
   void set_weak_time_source(std::weak_ptr<time_source> value) {
@@ -199,6 +203,8 @@ public:
       // Do not call pqrs::dispatcher::terminate in the dispatcher thread.
       abort();
     }
+
+    std::lock_guard<std::mutex> termination_lock(termination_mutex_);
 
     if (worker_thread_.joinable()) {
       {
@@ -476,6 +482,9 @@ private:
 
   // This member must be initialized before worker_thread_ starts.
   execution_wrapper execution_wrapper_;
+
+  // Serializes joining the worker without holding its queue mutex.
+  std::mutex termination_mutex_;
 
   // Start the worker after all members it uses have been initialized.
   std::thread worker_thread_{[this] {

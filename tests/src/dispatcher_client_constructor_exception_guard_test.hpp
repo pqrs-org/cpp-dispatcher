@@ -21,6 +21,10 @@ public:
   ~test_task() override {
     detach_from_dispatcher();
   }
+
+  bool detach_with_cleanup(std::function<void()> function) {
+    return detach_from_dispatcher(std::move(function));
+  }
 };
 
 class client final : public pqrs::dispatcher::extra::dispatcher_client {
@@ -68,6 +72,26 @@ private:
 void run_dispatcher_client_constructor_exception_guard_test() {
   using namespace boost::ut;
   using namespace pqrs::dispatcher::extra;
+
+  "dispatcher_client.detach_with_cleanup_result"_test = [] {
+    auto source = std::make_shared<pqrs::dispatcher::pseudo_time_source>();
+    auto dispatcher = std::make_shared<pqrs::dispatcher::dispatcher>(source);
+    dispatcher_client_constructor_exception_guard_test::test_task client(dispatcher);
+    dispatcher_client_constructor_exception_guard_test::test_task stopped_client(dispatcher);
+    unsigned int calls = 0;
+    auto cleanup = [&] {
+      ++calls;
+    };
+
+    expect(client.detach_with_cleanup(cleanup));
+    expect(!client.detach_with_cleanup(cleanup));
+    dispatcher->terminate();
+    expect(!stopped_client.detach_with_cleanup(cleanup));
+    expect(!stopped_client.attached());
+    dispatcher.reset();
+    expect(!stopped_client.detach_with_cleanup(cleanup));
+    expect(calls == 1u);
+  };
 
   "dispatcher_client_constructor_exception_guard.initialize"_test = [] {
     auto source = std::make_shared<pqrs::dispatcher::pseudo_time_source>();
