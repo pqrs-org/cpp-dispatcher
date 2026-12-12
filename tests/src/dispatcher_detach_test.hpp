@@ -2,6 +2,7 @@
 #include <boost/ut.hpp>
 #include <iostream>
 #include <pqrs/dispatcher.hpp>
+#include <stdexcept>
 
 void run_dispatcher_detach_test() {
   using namespace boost::ut;
@@ -269,10 +270,18 @@ void run_dispatcher_detach_test() {
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
 
+    bool ordinary_task_ran = false;
+    expect(d.enqueue(
+        blocker_id,
+        [&] {
+          ordinary_task_ran = true;
+        },
+        pqrs::dispatcher::time_point{}));
+
     std::thread terminate_thread([&] {
       d.terminate();
     });
-    while (d.attach(pqrs::dispatcher::make_new_object_id())) {
+    while (d.attach(blocker_id)) {
       std::this_thread::yield();
     }
     release->notify();
@@ -281,6 +290,31 @@ void run_dispatcher_detach_test() {
 
     expect(detached);
     expect(cleaned.load());
+    expect(!ordinary_task_ran);
+  };
+
+  "dispatcher.cleanup_exception_propagates_to_detach_caller"_test = [] {
+    auto time_source = std::make_shared<pqrs::dispatcher::pseudo_time_source>();
+    pqrs::dispatcher::dispatcher d(time_source, [](const std::function<void()>& function) {
+      try {
+        function();
+      } catch (const std::runtime_error&) {
+        // Ordinary callback exceptions can be handled by the wrapper.
+      }
+    });
+
+    auto object_id = pqrs::dispatcher::make_new_object_id();
+    expect(d.attach(object_id));
+    expect(throws<std::runtime_error>([&] {
+      d.detach(object_id, [] {
+        throw std::runtime_error("cleanup");
+      });
+    }));
+    expect(!d.attached(object_id));
+
+    expect(d.attach(object_id));
+    expect(d.detach(object_id, [] {}));
+    d.terminate();
   };
 
   "dispatcher.cleanup_reports_termination"_test = [] {

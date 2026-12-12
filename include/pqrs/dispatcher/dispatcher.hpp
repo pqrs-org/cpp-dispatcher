@@ -12,6 +12,7 @@
 #include <deque>
 #include <exception>
 #include <functional>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -39,8 +40,6 @@ public:
       : weak_time_source_(std::move(weak_time_source)),
         execution_wrapper_(std::move(execution_wrapper)) {
     worker_thread_id_wait_->wait_notice();
-
-    attach(object_id_);
   }
 
   ~dispatcher() noexcept {
@@ -120,6 +119,7 @@ public:
   // Note:
   // - Returns true if the object was detached and `function` finished.
   //   Returns false if the object was already detached or termination prevented scheduling.
+  // - Exceptions from cleanup propagate to the caller of detach.
   // - Do not wait (thread::join, etc.) in `function` in order to avoid a deadlock.
   // - If `detach` is called from the dispatcher thread, `function` is executed inline.
   //   In that case, `function` might still run even if `terminate()` starts concurrently after `detach` begins.
@@ -129,32 +129,38 @@ public:
       return false;
     }
 
-    //
-    // Execute function
-    //
-
     if (dispatcher_thread()) {
       function();
       return true;
-    } else {
-      auto w = make_thread_wait();
-
-      // Run detached function with dispatcher's object_id.
-      // (`object_id` in arguments is already detached.)
-
-      if (enqueue(
-              object_id_,
-              [w, function] {
-                function();
-                w->notify();
-              },
-              when_internal_detached())) {
-        w->wait_notice();
-        return true;
-      }
     }
 
-    return false;
+    auto completion = std::make_shared<std::promise<void>>();
+    auto result = completion->get_future();
+    auto cleanup = std::make_unique<entry>(
+        object_id_.get(),
+        [completion, function] {
+          try {
+            function();
+          } catch (...) {
+            completion->set_exception(std::current_exception());
+            return;
+          }
+          completion->set_value();
+        },
+        when_immediately());
+
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+
+      if (exit_) {
+        return false;
+      }
+      cleanup_queue_.push_back(std::move(cleanup));
+    }
+
+    cv_.notify_all();
+    result.get();
+    return true;
   }
 
   [[nodiscard]] bool attached(const object_id& object_id) {
@@ -254,22 +260,16 @@ public:
 
             function();
           },
-          when,
-          id == object_id_.get() && when == when_internal_detached());
+          when);
 
-      if (when == when_internal_detached()) {
-        queue_.push_front(std::move(new_entry));
-      } else {
-        // queue_ must be sorted by when_.
-        auto it = std::ranges::upper_bound(
-            queue_,
-            when,
-            std::less<>{},
-            [](const auto& e) {
-              return e->get_when();
-            });
-        queue_.insert(it, std::move(new_entry));
-      }
+      auto it = std::ranges::upper_bound(
+          queue_,
+          when,
+          std::less<>{},
+          [](const auto& e) {
+            return e->get_when();
+          });
+      queue_.insert(it, std::move(new_entry));
     }
 
     cv_.notify_all();
@@ -285,20 +285,14 @@ public:
   }
 
 private:
-  static constexpr time_point when_internal_detached() noexcept {
-    return time_point(duration::zero());
-  }
-
   class entry final {
   public:
     entry(uint64_t object_id_value,
           std::function<void()> function,
-          time_point when,
-          bool internal_detached_function)
+          time_point when)
         : object_id_value_(object_id_value),
           function_(std::move(function)),
-          when_(when),
-          internal_detached_function_(internal_detached_function) {
+          when_(when) {
     }
 
     [[nodiscard]] uint64_t get_object_id_value() const noexcept {
@@ -309,10 +303,6 @@ private:
       return when_;
     }
 
-    [[nodiscard]] bool internal_detached_function() const noexcept {
-      return internal_detached_function_;
-    }
-
     void call_function() const {
       function_();
     }
@@ -321,7 +311,6 @@ private:
     uint64_t object_id_value_;
     std::function<void()> function_;
     time_point when_;
-    bool internal_detached_function_;
   };
 
   void run_worker() {
@@ -334,77 +323,26 @@ private:
       {
         std::unique_lock<std::mutex> lock(mutex_);
 
-        // ----------------------------------------
-
-        const auto calculate_duration = [this] {
-          auto now = when_immediately();
-          auto when = when_immediately();
-
-          if (auto s = lock_weak_time_source()) {
-            auto n = s->now();
-            if (now < n) {
-              now = n;
-            }
-          }
-
-          if (!queue_.empty()) {
-            when = queue_.front()->get_when();
-          }
-
-          if (now < when) {
-            return when - now;
-          }
-
-          return duration::zero();
-        };
-
-        // ----------------------------------------
-        // Wait
-
-        auto d = calculate_duration();
-
-        if (d == duration::zero()) {
-          cv_.wait(lock, [this] {
-            return exit_ || !queue_.empty();
-          });
-        } else {
-          // when > now
-          cv_.wait_for(lock, d, [this, &calculate_duration] {
-            if (exit_) {
-              return true;
-            }
-
-            if (queue_.empty()) {
-              return false;
-            }
-
-            if (calculate_duration() == duration::zero()) {
-              return true;
-            }
-
-            return false;
-          });
-        }
-
-        // ----------------------------------------
-        // Check condition
+        cv_.wait(lock, [this] {
+          return exit_ || !cleanup_queue_.empty() || !queue_.empty();
+        });
 
         // Accepted cleanup functions must finish before terminate joins the worker.
-        if (exit_ && (queue_.empty() || !queue_.front()->internal_detached_function())) {
+        if (!cleanup_queue_.empty()) {
+          e = std::move(cleanup_queue_.front());
+          cleanup_queue_.pop_front();
+        } else if (exit_) {
           break;
-        }
-
-        // Check `duration` again.
-
-        d = calculate_duration();
-
-        if (d > duration::zero()) {
-          continue;
-        }
-
-        // ----------------------------------------
-
-        if (!queue_.empty()) {
+        } else {
+          auto now = when_immediately();
+          if (auto s = lock_weak_time_source()) {
+            now = std::max(now, s->now());
+          }
+          auto when = queue_.front()->get_when();
+          if (now < when) {
+            cv_.wait_for(lock, when - now);
+            continue;
+          }
           e = std::move(queue_.front());
           queue_.pop_front();
         }
@@ -463,9 +401,10 @@ private:
   std::shared_ptr<thread_wait> worker_thread_id_wait_{make_thread_wait()};
 
   std::deque<std::unique_ptr<entry>> queue_;
+  std::deque<std::unique_ptr<entry>> cleanup_queue_;
   bool exit_{false};
 
-  // Protects queue_, exit_, and the worker thread wait condition.
+  // Protects both queues, exit_, and the worker thread wait condition.
   // Lock order: acquire object_ids_mutex_ before mutex_ if both are needed.
   std::mutex mutex_;
 
