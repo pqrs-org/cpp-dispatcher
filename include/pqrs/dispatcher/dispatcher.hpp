@@ -18,6 +18,7 @@
 #include <pqrs/thread_wait.hpp>
 #include <thread>
 #include <utility>
+#include <vector>
 
 namespace pqrs::dispatcher {
 class dispatcher final {
@@ -75,6 +76,8 @@ public:
   bool detach(const object_id& object_id) {
     // Erase `object_id` from object_ids_ if exists.
 
+    std::vector<std::unique_ptr<entry>> canceled_entries;
+
     {
       std::scoped_lock lock(object_ids_mutex_, mutex_);
 
@@ -82,12 +85,20 @@ public:
         return false;
       }
 
+      canceled_entries.reserve(queue_.size());
       object_ids_.erase(object_id.get());
 
-      std::erase_if(queue_, [&](const auto& e) {
-        return e->get_object_id_value() == object_id.get();
+      std::erase_if(queue_, [&](auto& e) {
+        if (e->get_object_id_value() == object_id.get()) {
+          canceled_entries.push_back(std::move(e));
+          return true;
+        }
+        return false;
       });
     }
+
+    // Captured objects may call back into the dispatcher when destroyed.
+    canceled_entries.clear();
 
     if (!dispatcher_thread()) {
       // Wait the running function if the running function is owned by object_id.
@@ -103,14 +114,15 @@ public:
   }
 
   // Note:
-  // - `function` is intended for cleanup and `detach` does not return until `function` is finished.
+  // - Returns true if the object was detached and `function` finished.
+  //   Returns false if the object was already detached or termination prevented scheduling.
   // - Do not wait (thread::join, etc.) in `function` in order to avoid a deadlock.
   // - If `detach` is called from the dispatcher thread, `function` is executed inline.
   //   In that case, `function` might still run even if `terminate()` starts concurrently after `detach` begins.
-  void detach(const object_id& object_id,
+  bool detach(const object_id& object_id,
               std::function<void()> function) {
     if (!detach(object_id)) {
-      return;
+      return false;
     }
 
     //
@@ -119,6 +131,7 @@ public:
 
     if (dispatcher_thread()) {
       function();
+      return true;
     } else {
       auto w = make_thread_wait();
 
@@ -133,8 +146,11 @@ public:
               },
               when_internal_detached())) {
         w->wait_notice();
+        return true;
       }
     }
+
+    return false;
   }
 
   [[nodiscard]] bool attached(const object_id& object_id) {
@@ -232,7 +248,8 @@ public:
 
             function();
           },
-          when);
+          when,
+          id == object_id_.get() && when == when_internal_detached());
 
       if (when == when_internal_detached()) {
         queue_.push_front(std::move(new_entry));
@@ -270,10 +287,12 @@ private:
   public:
     entry(uint64_t object_id_value,
           std::function<void()> function,
-          time_point when)
+          time_point when,
+          bool internal_detached_function)
         : object_id_value_(object_id_value),
           function_(std::move(function)),
-          when_(when) {
+          when_(when),
+          internal_detached_function_(internal_detached_function) {
     }
 
     [[nodiscard]] uint64_t get_object_id_value() const noexcept {
@@ -284,6 +303,10 @@ private:
       return when_;
     }
 
+    [[nodiscard]] bool internal_detached_function() const noexcept {
+      return internal_detached_function_;
+    }
+
     void call_function() const {
       function_();
     }
@@ -292,6 +315,7 @@ private:
     uint64_t object_id_value_;
     std::function<void()> function_;
     time_point when_;
+    bool internal_detached_function_;
   };
 
   void run_worker() {
@@ -359,7 +383,8 @@ private:
         // ----------------------------------------
         // Check condition
 
-        if (exit_) {
+        // Accepted cleanup functions must finish before terminate joins the worker.
+        if (exit_ && (queue_.empty() || !queue_.front()->internal_detached_function())) {
           break;
         }
 

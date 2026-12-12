@@ -1,3 +1,4 @@
+#include <atomic>
 #include <boost/ut.hpp>
 #include <iostream>
 #include <pqrs/dispatcher.hpp>
@@ -205,5 +206,95 @@ void run_dispatcher_detach_test() {
 
       d.terminate();
     }
+  };
+
+  "dispatcher.detach_releases_captures_outside_lock"_test = [] {
+    auto time_source = std::make_shared<pqrs::dispatcher::pseudo_time_source>();
+    pqrs::dispatcher::dispatcher d(time_source);
+    auto object_id = pqrs::dispatcher::make_new_object_id();
+    auto blocker_id = pqrs::dispatcher::make_new_object_id();
+    expect(d.attach(object_id));
+    expect(d.attach(blocker_id));
+
+    auto started = pqrs::make_thread_wait();
+    auto release = pqrs::make_thread_wait();
+    expect(d.enqueue(blocker_id, [=] {
+      started->notify();
+      release->wait_notice();
+    }));
+    started->wait_notice();
+
+    std::atomic<bool> checked{false};
+    auto captured = std::shared_ptr<int>(new int, [&](int* p) {
+      checked = !d.attached(object_id);
+      delete p;
+    });
+    expect(d.enqueue(object_id, [captured] {}));
+    captured.reset();
+
+    expect(d.detach(object_id));
+    expect(checked.load());
+    release->notify();
+    d.terminate();
+  };
+
+  "dispatcher.accepted_cleanup_finishes_during_termination"_test = [] {
+    auto time_source = std::make_shared<pqrs::dispatcher::pseudo_time_source>();
+    pqrs::dispatcher::dispatcher d(time_source);
+    auto blocker_id = pqrs::dispatcher::make_new_object_id();
+    auto cleanup_id = pqrs::dispatcher::make_new_object_id();
+    expect(d.attach(blocker_id));
+    expect(d.attach(cleanup_id));
+
+    auto started = pqrs::make_thread_wait();
+    auto release = pqrs::make_thread_wait();
+    expect(d.enqueue(blocker_id, [=] {
+      started->notify();
+      release->wait_notice();
+    }));
+    started->wait_notice();
+
+    auto marker = std::make_shared<int>(0);
+    std::atomic<bool> cleaned{false};
+    bool detached = false;
+    std::thread detach_thread([&] {
+      detached = d.detach(cleanup_id, [&, marker] {
+        cleaned = true;
+      });
+    });
+
+    // Wait until the cleanup has been copied for queueing.
+    while (marker.use_count() < 3) {
+      std::this_thread::yield();
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+
+    std::thread terminate_thread([&] {
+      d.terminate();
+    });
+    while (d.attach(pqrs::dispatcher::make_new_object_id())) {
+      std::this_thread::yield();
+    }
+    release->notify();
+    detach_thread.join();
+    terminate_thread.join();
+
+    expect(detached);
+    expect(cleaned.load());
+  };
+
+  "dispatcher.cleanup_reports_termination"_test = [] {
+    auto time_source = std::make_shared<pqrs::dispatcher::pseudo_time_source>();
+    pqrs::dispatcher::dispatcher d(time_source);
+    auto object_id = pqrs::dispatcher::make_new_object_id();
+    expect(d.attach(object_id));
+    d.terminate();
+
+    bool cleaned = false;
+    expect(!d.detach(object_id, [&] {
+      cleaned = true;
+    }));
+    expect(!cleaned);
+    expect(!d.attached(object_id));
   };
 }

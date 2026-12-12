@@ -206,6 +206,40 @@ void run_dispatcher_test() {
     pqrs::dispatcher::extra::terminate_shared_dispatcher();
   };
 
+  "shared_dispatcher.terminate_allows_worker_to_get_dispatcher"_test = [] {
+    pqrs::dispatcher::extra::detail::shared_dispatcher shared;
+    shared.initialize();
+    auto d = shared.get_dispatcher();
+    auto object_id = pqrs::dispatcher::make_new_object_id();
+    expect(d->attach(object_id));
+
+    auto started = pqrs::make_thread_wait();
+    auto release = pqrs::make_thread_wait();
+    std::atomic<bool> worker_finished{false};
+    expect(d->enqueue(object_id, [&] {
+      started->notify();
+      release->wait_notice();
+      worker_finished = shared.get_dispatcher() == d;
+      shared.initialize();
+    }));
+    started->wait_notice();
+
+    std::thread terminate_thread([&] {
+      shared.terminate();
+    });
+    while (d->attach(pqrs::dispatcher::make_new_object_id())) {
+      std::this_thread::yield();
+    }
+    release->notify();
+    terminate_thread.join();
+
+    expect(worker_finished.load());
+    expect(shared.get_dispatcher() == nullptr);
+    shared.initialize();
+    expect(shared.get_dispatcher() != d);
+    shared.terminate();
+  };
+
   "dispatcher.ignore_enqueue_after_terminate"_test = [] {
     std::cout << "dispatcher.ignore_enqueue_after_terminate" << std::endl;
 
