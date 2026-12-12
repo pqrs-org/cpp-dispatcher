@@ -229,6 +229,51 @@ void run_timer_test() {
     }
   };
 
+  "dispatcher.timer can release its owner when replacing a callback"_test = [] {
+    namespace dispatcher = pqrs::dispatcher;
+    for (bool restart : {false, true}) {
+      auto clock = std::make_shared<dispatcher::pseudo_time_source>();
+      auto d = std::make_shared<dispatcher::dispatcher>(clock);
+      size_t calls = 0;
+      size_t control_calls = 0;
+      timer_test control(d, control_calls, 1h, [] {}, false);
+      auto timer = std::make_shared<timer_test>(d, calls, 1h, [] {}, false);
+      auto weak_timer = std::weak_ptr(timer);
+
+      auto fired = pqrs::make_thread_wait();
+      timer->start(1h, [timer, fired] {
+        fired->notify();
+      });
+      fired->wait_notice();
+
+      auto blocked = pqrs::make_thread_wait();
+      auto release = pqrs::make_thread_wait();
+      expect(control.enqueue_to_dispatcher([blocked, release] {
+        blocked->notify();
+        release->wait_notice();
+      }));
+      blocked->wait_notice();
+
+      if (restart) {
+        timer->start(1h, [] {});
+      } else {
+        timer->stop();
+      }
+      timer.reset();
+      expect(!weak_timer.expired());
+
+      auto drained = pqrs::make_thread_wait();
+      expect(control.enqueue_to_dispatcher([drained] {
+        drained->notify();
+      }));
+      release->notify();
+      drained->wait_notice();
+
+      expect(weak_timer.expired());
+      expect(calls == 1u);
+    }
+  };
+
   "dispatcher.timer (stop timer immediately)"_test = [] {
     std::cout << "dispatcher.timer (stop timer immediately)" << std::endl;
 
