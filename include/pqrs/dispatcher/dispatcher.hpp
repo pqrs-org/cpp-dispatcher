@@ -147,12 +147,6 @@ public:
     return std::this_thread::get_id() == worker_thread_id_;
   }
 
-  [[nodiscard]] bool running_detached_function() const {
-    std::lock_guard<std::mutex> lock(running_function_object_id_mutex_);
-
-    return running_function_object_id_ == object_id_.get();
-  }
-
   void terminate() {
     // We should separate `~dispatcher` and `terminate` to ensure dispatcher exists until all jobs are processed.
     //
@@ -263,15 +257,15 @@ public:
     cv_.notify_all();
   }
 
-  static constexpr time_point when_internal_detached() noexcept {
-    return time_point(duration::zero());
-  }
-
   static constexpr time_point when_immediately() noexcept {
     return time_point(duration(1));
   }
 
 private:
+  static constexpr time_point when_internal_detached() noexcept {
+    return time_point(duration::zero());
+  }
+
   class entry final {
   public:
     entry(uint64_t object_id_value,

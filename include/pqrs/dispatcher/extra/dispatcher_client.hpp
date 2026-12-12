@@ -13,33 +13,15 @@
 
 namespace pqrs::dispatcher::extra {
 class dispatcher_client {
-public:
-  explicit dispatcher_client(std::weak_ptr<dispatcher> weak_dispatcher = get_shared_dispatcher())
-      : weak_dispatcher_(std::move(weak_dispatcher)) {
-    if (auto d = weak_dispatcher_.lock()) {
-      // `attach` may fail if the dispatcher is terminating or already terminated.
-      d->attach(object_id_);
-    }
-  }
+  friend class dispatcher_client_constructor_exception_guard;
 
+public:
   virtual ~dispatcher_client() {
     if (auto d = weak_dispatcher_.lock()) {
       if (d->attached(object_id_)) {
         // You must use detach_from_dispatcher explicitly.
         abort();
       }
-    }
-  }
-
-  void detach_from_dispatcher() const {
-    if (auto d = weak_dispatcher_.lock()) {
-      d->detach(object_id_);
-    }
-  }
-
-  void detach_from_dispatcher(std::function<void()> function) const {
-    if (auto d = weak_dispatcher_.lock()) {
-      d->detach(object_id_, function);
     }
   }
 
@@ -79,6 +61,26 @@ public:
   }
 
 protected:
+  explicit dispatcher_client(std::weak_ptr<dispatcher> weak_dispatcher = get_shared_dispatcher())
+      : weak_dispatcher_(std::move(weak_dispatcher)) {
+    if (auto d = weak_dispatcher_.lock()) {
+      // `attach` may fail if the dispatcher is terminating or already terminated.
+      d->attach(object_id_);
+    }
+  }
+
+  void detach_from_dispatcher() const {
+    if (auto d = weak_dispatcher_.lock()) {
+      d->detach(object_id_);
+    }
+  }
+
+  void detach_from_dispatcher(std::function<void()> function) const {
+    if (auto d = weak_dispatcher_.lock()) {
+      d->detach(object_id_, function);
+    }
+  }
+
   std::weak_ptr<dispatcher> weak_dispatcher_;
   object_id object_id_{make_new_object_id()};
 };

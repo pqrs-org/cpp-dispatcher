@@ -2,8 +2,27 @@
 #include <pqrs/dispatcher.hpp>
 #include <stdexcept>
 #include <string_view>
+#include <type_traits>
 
 namespace dispatcher_client_constructor_exception_guard_test {
+template <typename T>
+concept publicly_detachable = requires(T& client) { client.detach_from_dispatcher(); } ||
+                              requires(T& client) { client.detach_from_dispatcher([] {}); };
+
+static_assert(!std::is_constructible_v<pqrs::dispatcher::extra::dispatcher_client, std::weak_ptr<pqrs::dispatcher::dispatcher>>);
+static_assert(!publicly_detachable<pqrs::dispatcher::extra::dispatcher_client>);
+
+class test_task final : public pqrs::dispatcher::extra::dispatcher_client {
+public:
+  explicit test_task(std::weak_ptr<pqrs::dispatcher::dispatcher> dispatcher)
+      : dispatcher_client(dispatcher) {
+  }
+
+  ~test_task() override {
+    detach_from_dispatcher();
+  }
+};
+
 class client final : public pqrs::dispatcher::extra::dispatcher_client {
 private:
   pqrs::dispatcher::extra::dispatcher_client_constructor_exception_guard guard_{*this};
@@ -53,7 +72,7 @@ void run_dispatcher_client_constructor_exception_guard_test() {
   "dispatcher_client_constructor_exception_guard.initialize"_test = [] {
     auto source = std::make_shared<pqrs::dispatcher::pseudo_time_source>();
     auto dispatcher = std::make_shared<pqrs::dispatcher::dispatcher>(source);
-    dispatcher_client client(dispatcher);
+    dispatcher_client_constructor_exception_guard_test::test_task client(dispatcher);
     {
       dispatcher_client_constructor_exception_guard guard(client);
       guard.initialize();
@@ -69,13 +88,12 @@ void run_dispatcher_client_constructor_exception_guard_test() {
     }
     expect(initialized);
     expect(client.attached());
-    client.detach_from_dispatcher();
   };
 
   "dispatcher_client_constructor_exception_guard.initialize_exception"_test = [] {
     auto source = std::make_shared<pqrs::dispatcher::pseudo_time_source>();
     auto dispatcher = std::make_shared<pqrs::dispatcher::dispatcher>(source);
-    dispatcher_client client(dispatcher);
+    dispatcher_client_constructor_exception_guard_test::test_task client(dispatcher);
     dispatcher_client_constructor_exception_guard guard(client);
     expect(throws<std::runtime_error>([&] {
       guard.initialize([] {
