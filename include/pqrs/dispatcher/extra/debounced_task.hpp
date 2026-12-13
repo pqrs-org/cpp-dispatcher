@@ -42,17 +42,27 @@ public:
     }
 
     return dispatcher_client_.enqueue_to_dispatcher([this, function = std::move(function), when] mutable {
+      // Release the old callback after updating state and scheduling the new one.
+      // Its captures may destroy the owner.
+      auto previous_function = std::exchange(function_, std::move(function));
       auto generation = ++generation_;
 
-      dispatcher_client_.enqueue_to_dispatcher(
-          [this, function = std::move(function), generation] {
+      auto scheduled = dispatcher_client_.enqueue_to_dispatcher(
+          [this, generation] {
             if (generation_ != generation) {
               return;
             }
 
+            // The callback may destroy the owner. Do not access members after it.
+            auto function = std::exchange(function_, nullptr);
             function();
           },
           when);
+      if (!scheduled) {
+        // Detach can reject the delayed callback after accepting this update.
+        // Release its captures even if no deadline will be reached.
+        auto rejected_function = std::exchange(function_, nullptr);
+      }
     });
   }
 
@@ -72,11 +82,13 @@ public:
 private:
   bool enqueue_cancel() {
     return dispatcher_client_.enqueue_to_dispatcher([this] {
+      auto previous_function = std::exchange(function_, nullptr);
       ++generation_;
     });
   }
 
   dispatcher_client& dispatcher_client_;
   uint64_t generation_{0};
+  std::function<void()> function_;
 };
 } // namespace pqrs::dispatcher::extra

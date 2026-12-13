@@ -67,6 +67,63 @@ void run_debounced_task_test() {
   using namespace boost::ut;
   using namespace boost::ut::literals;
 
+  "dispatcher.debounced_task releases canceled captures"_test = [] {
+    using namespace std::chrono_literals;
+    namespace dispatcher = pqrs::dispatcher;
+
+    for (bool replace : {false, true}) {
+      auto time_source = std::make_shared<dispatcher::pseudo_time_source>();
+      auto d = std::make_shared<dispatcher::dispatcher>(time_source);
+      auto t = std::make_unique<debounced_task_test>(d);
+      auto captured = std::make_shared<int>(42);
+      std::weak_ptr<int> weak_captured = captured;
+
+      expect(t->debounce_after([captured] {}, 1h));
+      captured.reset();
+      t->wait_until_dispatched();
+      expect(!weak_captured.expired());
+
+      if (replace) {
+        expect(t->debounce_after([] {}, 2h));
+      } else {
+        t->cancel();
+      }
+      t->wait_until_dispatched();
+      expect(weak_captured.expired());
+
+      t.reset();
+      d->terminate();
+    }
+  };
+
+  "dispatcher.debounced_task cancel or replacement can release its owner"_test = [] {
+    using namespace std::chrono_literals;
+    namespace dispatcher = pqrs::dispatcher;
+
+    for (bool replace : {false, true}) {
+      auto time_source = std::make_shared<dispatcher::pseudo_time_source>();
+      auto d = std::make_shared<dispatcher::dispatcher>(time_source);
+      auto control = std::make_unique<debounced_task_test>(d);
+      auto owner = std::make_shared<debounced_task_test>(d);
+      std::weak_ptr<debounced_task_test> weak_owner = owner;
+
+      expect(owner->debounce_after([owner] {}, 1h));
+      owner->wait_until_dispatched();
+      if (replace) {
+        expect(owner->debounce_after([] {}, 2h));
+      } else {
+        owner->cancel();
+      }
+      owner.reset();
+
+      control->wait_until_dispatched();
+      expect(weak_owner.expired());
+
+      control.reset();
+      d->terminate();
+    }
+  };
+
   "dispatcher.debounced_task.empty_function_cancels"_test = [] {
     using namespace std::chrono_literals;
     namespace dispatcher = pqrs::dispatcher;
