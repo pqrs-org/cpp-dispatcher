@@ -52,6 +52,7 @@ void run_hardware_time_source_test() {
         expect(count > 2);
         expect(count < 8);
 
+        objects.clear();
         d->terminate();
 
         std::cout << std::endl;

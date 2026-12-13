@@ -1,4 +1,5 @@
 #include "dispatcher_test_access.hpp"
+#include <atomic>
 #include <boost/ut.hpp>
 #include <future>
 #include <iostream>
@@ -56,6 +57,7 @@ void run_dispatcher_when_test() {
     resume.count_down();
 
     expect(result.wait_for(2s) == std::future_status::ready);
+    expect(dispatcher_test_access::detach(d, id));
     d.terminate();
   };
 
@@ -65,8 +67,11 @@ void run_dispatcher_when_test() {
     const auto deadline = dispatcher::time_point(1h);
     const auto nested_id = dispatcher::make_new_object_id();
     dispatcher::dispatcher d(std::weak_ptr<dispatcher::time_source>{});
+    std::atomic<bool> attach_once{true};
     auto source = std::make_shared<dispatcher_when_test::callback_time_source>([&] {
-      dispatcher_test_access::attach(d, nested_id);
+      if (attach_once.exchange(false)) {
+        expect(dispatcher_test_access::attach(d, nested_id));
+      }
       return deadline;
     });
     d.set_weak_time_source(source);
@@ -80,8 +85,10 @@ void run_dispatcher_when_test() {
     },
                                            deadline));
     expect(result.wait_for(2s) == std::future_status::ready);
-    d.terminate();
     expect(dispatcher_test_access::attached(d, nested_id));
+    expect(dispatcher_test_access::detach(d, nested_id));
+    expect(dispatcher_test_access::detach(d, id));
+    d.terminate();
   };
 
   "dispatcher.when"_test = [] {
@@ -176,6 +183,7 @@ void run_dispatcher_when_test() {
         wait_g->wait_notice();
         expect(string == "abdefcg");
 
+        expect(dispatcher_test_access::detach(d, object_id));
         d.terminate();
       }
     }

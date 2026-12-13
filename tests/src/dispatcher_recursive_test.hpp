@@ -84,6 +84,7 @@ public:
   }
 
   ~dispatcher_recursive_class() {
+    boost::ut::expect(dispatcher_test_access::detach(*dispatcher_, object_id_));
     dispatcher_->terminate();
     dispatcher_.reset();
   }
@@ -205,6 +206,7 @@ void run_dispatcher_recursive_test() {
       std::this_thread::sleep_for(std::chrono::milliseconds(500));
 
       expect(dispatcher_test_access::detach(d, object_id1));
+      expect(dispatcher_test_access::detach(d, object_id3));
 
       d.terminate();
     }
@@ -234,6 +236,7 @@ void run_dispatcher_recursive_test() {
 
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
+        expect(dispatcher_test_access::detach(d, object_id));
         d.terminate();
       }
 

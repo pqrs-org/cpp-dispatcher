@@ -1,8 +1,11 @@
 #include <boost/ut.hpp>
+#include <csignal>
 #include <pqrs/dispatcher.hpp>
 #include <stdexcept>
 #include <string_view>
+#include <sys/wait.h>
 #include <type_traits>
+#include <unistd.h>
 
 namespace dispatcher_client_constructor_exception_guard_test {
 template <typename T>
@@ -26,8 +29,8 @@ public:
     detach_from_dispatcher();
   }
 
-  bool detach_with_cleanup(std::function<void()> function) {
-    return detach_from_dispatcher(std::move(function));
+  void detach_with_cleanup(std::function<void()> function) {
+    detach_from_dispatcher(std::move(function));
   }
 };
 
@@ -77,29 +80,49 @@ void run_dispatcher_client_constructor_exception_guard_test() {
   using namespace boost::ut;
   using namespace pqrs::dispatcher::extra;
 
-  "dispatcher_client.detach_with_cleanup_result"_test = [] {
+  "dispatcher_client.detach_with_cleanup"_test = [] {
     auto source = std::make_shared<pqrs::dispatcher::pseudo_time_source>();
     auto dispatcher = std::make_shared<pqrs::dispatcher::dispatcher>(source);
     dispatcher_client_constructor_exception_guard_test::test_task client(dispatcher);
-    dispatcher_client_constructor_exception_guard_test::test_task stopped_client(dispatcher);
     unsigned int calls = 0;
     auto cleanup = [&] {
       ++calls;
     };
 
     expect(client.can_enqueue_to_dispatcher());
-    expect(client.detach_with_cleanup(cleanup));
+    client.detach_with_cleanup(cleanup);
+    expect(calls == 1u);
     expect(!client.can_enqueue_to_dispatcher());
     expect(!client.attached());
-    expect(!client.detach_with_cleanup(cleanup));
+    client.detach_with_cleanup(cleanup);
+    expect(calls == 1u);
     dispatcher->terminate();
-    expect(stopped_client.attached());
+    dispatcher_client_constructor_exception_guard_test::test_task stopped_client(dispatcher);
+    expect(!stopped_client.attached());
     expect(!stopped_client.can_enqueue_to_dispatcher());
-    expect(!stopped_client.detach_with_cleanup(cleanup));
+    stopped_client.detach_with_cleanup(cleanup);
     expect(!stopped_client.attached());
     dispatcher.reset();
-    expect(!stopped_client.detach_with_cleanup(cleanup));
+    stopped_client.detach_with_cleanup(cleanup);
     expect(calls == 1u);
+  };
+
+  "dispatcher.terminate_rejects_attached_client"_test = [] {
+    auto child = fork();
+    if (child == 0) {
+      auto source = std::make_shared<pqrs::dispatcher::pseudo_time_source>();
+      auto dispatcher = std::make_shared<pqrs::dispatcher::dispatcher>(source);
+      dispatcher_client_constructor_exception_guard_test::test_task client(dispatcher);
+      dispatcher->terminate();
+      _exit(1);
+    }
+    expect(child > 0);
+    if (child > 0) {
+      int status = 0;
+      expect(waitpid(child, &status, 0) == child);
+      expect(WIFSIGNALED(status));
+      expect(WTERMSIG(status) == SIGABRT);
+    }
   };
 
   "dispatcher_client_constructor_exception_guard.initialize"_test = [] {
@@ -242,9 +265,8 @@ void run_dispatcher_client_constructor_exception_guard_test() {
 
     auto source = std::make_shared<pqrs::dispatcher::pseudo_time_source>();
     auto dispatcher = std::make_shared<pqrs::dispatcher::dispatcher>(source);
-    // Exercise conversion to std::function and subsequent copies in detach,
-    // including a copy after the client has already detached.
-    for (int fail_on_copy = 1; fail_on_copy <= 3; ++fail_on_copy) {
+    // Exercise conversion to std::function before detaching.
+    for (int fail_on_copy = 1; fail_on_copy <= 2; ++fail_on_copy) {
       int copies = 0;
       bool called = false;
       bool caught = false;

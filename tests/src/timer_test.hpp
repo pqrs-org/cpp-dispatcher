@@ -105,21 +105,23 @@ void run_timer_test() {
       auto d = std::make_shared<dispatcher::dispatcher>(clock);
       size_t calls = 0;
       auto fired = pqrs::make_thread_wait();
-      timer_test t(d, calls, 100ms, [fired] {
-        fired->notify();
-      });
-      fired->wait_notice();
+      {
+        timer_test t(d, calls, 100ms, [fired] {
+          fired->notify();
+        });
+        fired->wait_notice();
 
-      t.set_interval(interval);
-      expect(!t.enabled());
-      t.start(interval, [] {});
-      expect(!t.enabled());
+        t.set_interval(interval);
+        expect(!t.enabled());
+        t.start(interval, [] {});
+        expect(!t.enabled());
 
-      auto drained = pqrs::make_thread_wait();
-      expect(t.enqueue_to_dispatcher([drained] {
-        drained->notify();
-      }));
-      drained->wait_notice();
+        auto drained = pqrs::make_thread_wait();
+        expect(t.enqueue_to_dispatcher([drained] {
+          drained->notify();
+        }));
+        drained->wait_notice();
+      }
       d->terminate();
       expect(calls == 1u);
     }
@@ -293,6 +295,7 @@ void run_timer_test() {
 
       expect(count == 1_i);
 
+      t.reset();
       d->terminate();
     }
   };
@@ -322,6 +325,7 @@ void run_timer_test() {
       expect(count > 2);
       expect(count < 8);
 
+      t.reset();
       d->terminate();
     }
   };
@@ -336,9 +340,9 @@ void run_timer_test() {
 
       auto d = std::make_shared<pqrs::dispatcher::dispatcher>(time_source);
 
-      auto t = std::make_shared<timer_test>(d, count, std::chrono::milliseconds(100), [] {}, false);
-
       d->terminate();
+
+      auto t = std::make_shared<timer_test>(d, count, std::chrono::milliseconds(100), [] {}, false);
 
       t->start(std::chrono::milliseconds(100), [] {});
 

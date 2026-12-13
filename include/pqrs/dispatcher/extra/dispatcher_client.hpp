@@ -72,7 +72,7 @@ protected:
   explicit dispatcher_client(std::weak_ptr<dispatcher> weak_dispatcher = get_shared_dispatcher())
       : weak_dispatcher_(std::move(weak_dispatcher)) {
     if (auto d = weak_dispatcher_.lock()) {
-      // `attach` may fail if the dispatcher is terminating or already terminated.
+      // A dispatcher that is stopping or stopped does not register new clients.
       d->attach(object_id_);
     }
   }
@@ -88,13 +88,13 @@ protected:
     }
   }
 
-  // Returns true if cleanup ran to completion. A false result can still mean
-  // that the client was detached, but its cleanup could not be scheduled.
-  bool detach_from_dispatcher(std::function<void()> function) const {
+  // A registered client's first detach runs cleanup on the worker before
+  // returning. No cleanup runs if the client was never registered or was
+  // already detached.
+  void detach_from_dispatcher(std::function<void()> function) const {
     if (auto d = weak_dispatcher_.lock()) {
-      return d->detach(object_id_, std::move(function));
+      d->detach(object_id_, std::move(function));
     }
-    return false;
   }
 
   // Registration stays with the dispatcher selected at construction.

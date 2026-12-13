@@ -13,6 +13,16 @@ public:
     return d.attached(id);
   }
 
+  static bool stopping(dispatcher& d) {
+    std::lock_guard<std::mutex> lock(d.mutex_);
+    return d.stopping_;
+  }
+
+  static bool cleanup_queued(dispatcher& d) {
+    std::lock_guard<std::mutex> lock(d.mutex_);
+    return !d.cleanup_queue_.empty();
+  }
+
   static bool detach(dispatcher& d, const object_id& id) {
     return d.detach(id);
   }

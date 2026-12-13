@@ -10,6 +10,7 @@
 #include "time_source.hpp"
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <deque>
 #include <exception>
 #include <functional>
@@ -82,11 +83,11 @@ public:
     return current_dispatcher_ == this;
   }
 
-  // Stop accepting work and join the worker. Pending ordinary tasks are
-  // canceled, and accepted cleanup runs before the worker exits.
+  // All attached objects must be detached before termination. Pending
+  // ordinary tasks are canceled, and accepted cleanup runs before the worker exits.
   void terminate() {
-    if (dispatcher_thread()) {
-      // Do not call pqrs::dispatcher::terminate in the dispatcher thread.
+    if (dispatcher_thread() || cleanup_detach_reservation::active_for(this)) {
+      // Neither the worker nor a cleanup detach can wait for itself to finish.
       abort();
     }
 
@@ -94,8 +95,17 @@ public:
 
     if (worker_thread_.joinable()) {
       {
-        std::lock_guard<std::mutex> lock(mutex_);
+        std::unique_lock<std::mutex> lock(mutex_);
 
+        // An attached object could no longer run its cleanup on the worker.
+        // A detach that already removed its ID may still be running cleanup.
+        if (!object_ids_.empty()) {
+          abort();
+        }
+        stopping_ = true;
+        pending_cleanup_detaches_cv_.wait(lock, [this] {
+          return pending_cleanup_detaches_ == 0;
+        });
         exit_ = true;
       }
 
@@ -117,11 +127,10 @@ public:
   }
 
 private:
-  // Returns false if the dispatcher is terminating or already terminated.
   bool attach(const object_id& object_id) {
     std::lock_guard<std::mutex> lock(mutex_);
 
-    if (exit_) {
+    if (stopping_ || exit_) {
       return false;
     }
 
@@ -129,9 +138,55 @@ private:
     return true;
   }
 
+  class cleanup_detach_reservation final {
+  public:
+    explicit cleanup_detach_reservation(dispatcher& dispatcher) noexcept
+        : dispatcher_(dispatcher) {
+    }
+
+    cleanup_detach_reservation(const cleanup_detach_reservation&) = delete;
+    cleanup_detach_reservation& operator=(const cleanup_detach_reservation&) = delete;
+
+    ~cleanup_detach_reservation() {
+      if (active_) {
+        if (current_ != this) {
+          abort();
+        }
+        current_ = previous_;
+        dispatcher_.finish_cleanup_detach();
+      }
+    }
+
+    void activate() noexcept {
+      previous_ = current_;
+      current_ = this;
+      active_ = true;
+    }
+
+    [[nodiscard]] static bool active_for(const dispatcher* dispatcher) noexcept {
+      for (auto current = current_; current; current = current->previous_) {
+        if (&current->dispatcher_ == dispatcher) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+  private:
+    dispatcher& dispatcher_;
+    cleanup_detach_reservation* previous_{nullptr};
+    bool active_{false};
+    inline static thread_local cleanup_detach_reservation* current_{nullptr};
+  };
+
   // Returns false if the ID is no longer attached. That result does not wait
   // for another detach of the same ID or for its running callback to finish.
   bool detach(const object_id& object_id) {
+    return detach_impl(object_id, nullptr);
+  }
+
+  bool detach_impl(const object_id& object_id,
+                   cleanup_detach_reservation* reservation) {
     // Erase `object_id` from object_ids_ if exists.
 
     std::vector<std::unique_ptr<entry>> canceled_entries;
@@ -144,6 +199,10 @@ private:
       }
 
       canceled_entries.reserve(queue_.size());
+      if (reservation) {
+        reservation->activate();
+        ++pending_cleanup_detaches_;
+      }
       object_ids_.erase(object_id.get());
 
       for (auto& e : queue_) {
@@ -172,15 +231,16 @@ private:
 
   // Note:
   // - Returns true if the object was detached and `function` finished.
-  //   Returns false if the object was already detached or termination prevented scheduling.
+  //   Returns false if the object was already detached.
   //   An already detached result does not wait for another detach to finish.
   // - Exceptions from cleanup propagate to the caller of detach.
   // - Do not wait (thread::join, etc.) in `function` in order to avoid a deadlock.
   // - If `detach` is called from the dispatcher thread, `function` is executed inline.
-  //   In that case, `function` might still run even if `terminate()` starts concurrently after `detach` begins.
+  //   Termination waits for an accepted detach to finish preparing cleanup.
   bool detach(const object_id& object_id,
               std::function<void()> function) {
-    if (!detach(object_id)) {
+    cleanup_detach_reservation reservation(*this);
+    if (!detach_impl(object_id, &reservation)) {
       return false;
     }
 
@@ -193,28 +253,36 @@ private:
     auto result = completion->get_future();
     auto cleanup = std::make_unique<entry>(
         std::nullopt,
-        [completion, function] {
+        [completion, function = std::move(function)]() mutable {
           try {
             function();
           } catch (...) {
-            completion->set_exception(std::current_exception());
+            auto exception = std::current_exception();
+            function = nullptr;
+            completion->set_exception(exception);
             return;
           }
+          // Release cleanup captures before waking the detaching thread.
+          function = nullptr;
           completion->set_value();
         });
 
     {
       std::lock_guard<std::mutex> lock(mutex_);
-
-      if (exit_) {
-        return false;
-      }
       cleanup_queue_.push_back(std::move(cleanup));
     }
 
     cv_.notify_all();
     result.get();
     return true;
+  }
+
+  void finish_cleanup_detach() {
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      --pending_cleanup_detaches_;
+    }
+    pending_cleanup_detaches_cv_.notify_all();
   }
 
   [[nodiscard]] bool attached(const object_id& object_id) {
@@ -229,7 +297,7 @@ private:
   }
 
   [[nodiscard]] bool can_enqueue_locked(uint64_t id) const {
-    return !exit_ && object_ids_.contains(id);
+    return !stopping_ && !exit_ && object_ids_.contains(id);
   }
 
   // Note:
@@ -367,12 +435,15 @@ private:
   std::deque<std::unique_ptr<entry>> queue_;
   std::deque<std::unique_ptr<entry>> cleanup_queue_;
   bool exit_{false};
+  bool stopping_{false};
   uint64_t time_update_count_{0};
 
   // Protects both queues, registered IDs, the running ID, and wakeup state.
   std::mutex mutex_;
 
   std::condition_variable cv_;
+  size_t pending_cleanup_detaches_{0};
+  std::condition_variable pending_cleanup_detaches_cv_;
 
   std::unordered_set<uint64_t> object_ids_;
 

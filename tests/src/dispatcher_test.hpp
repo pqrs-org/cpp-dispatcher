@@ -219,6 +219,7 @@ void run_dispatcher_test() {
     auto release = pqrs::make_thread_wait();
     std::atomic<bool> worker_finished{false};
     expect(dispatcher_test_access::enqueue(*d, object_id, [&] {
+      expect(dispatcher_test_access::detach(*d, object_id));
       started->notify();
       release->wait_notice();
       worker_finished = shared.get_dispatcher() == d;
@@ -229,7 +230,7 @@ void run_dispatcher_test() {
     std::thread terminate_thread([&] {
       shared.terminate();
     });
-    while (dispatcher_test_access::attach(*d, pqrs::dispatcher::make_new_object_id())) {
+    while (!dispatcher_test_access::stopping(*d)) {
       std::this_thread::yield();
     }
     release->notify();
@@ -253,6 +254,7 @@ void run_dispatcher_test() {
     std::latch callers_ready(2);
     std::atomic<bool> worker_finished{false};
     expect(dispatcher_test_access::enqueue(d, object_id, [&] {
+      expect(dispatcher_test_access::detach(d, object_id));
       worker_started.count_down();
       release_worker.wait();
       worker_finished = true;
@@ -266,7 +268,7 @@ void run_dispatcher_test() {
     std::thread first(terminate);
     std::thread second(terminate);
 
-    while (dispatcher_test_access::attach(d, object_id)) {
+    while (!dispatcher_test_access::stopping(d)) {
       std::this_thread::yield();
     }
     release_worker.count_down();
@@ -290,6 +292,7 @@ void run_dispatcher_test() {
       checked->notify();
     }));
     checked->wait_notice();
+    expect(dispatcher_test_access::detach(d, object_id));
     d.terminate();
 
     for (int i = 0; i < 16; ++i) {
@@ -301,25 +304,6 @@ void run_dispatcher_test() {
       });
       caller.join();
     }
-  };
-
-  "dispatcher.destructor_releases_pending_captures_before_state"_test = [] {
-    auto time_source = std::make_shared<pqrs::dispatcher::pseudo_time_source>();
-    auto object_id = pqrs::dispatcher::make_new_object_id();
-    auto d = std::make_unique<pqrs::dispatcher::dispatcher>(time_source);
-    expect(dispatcher_test_access::attach(*d, object_id));
-
-    bool released = false;
-    auto captured = std::shared_ptr<int>(new int, [&, dispatcher = d.get()](int* p) {
-      released = dispatcher_test_access::attached(*dispatcher, object_id) && dispatcher_test_access::detach(*dispatcher, object_id);
-      delete p;
-    });
-    expect(dispatcher_test_access::enqueue(*d, object_id, [captured] {}, pqrs::dispatcher::time_point(std::chrono::hours(1))));
-    captured.reset();
-    d->terminate();
-    d.reset();
-
-    expect(released);
   };
 
   "dispatcher.ignore_enqueue_after_terminate"_test = [] {
@@ -335,6 +319,7 @@ void run_dispatcher_test() {
       auto object_id = pqrs::dispatcher::make_new_object_id();
       expect(dispatcher_test_access::attach(d, object_id));
 
+      expect(dispatcher_test_access::detach(d, object_id));
       d.terminate();
 
       auto result = dispatcher_test_access::enqueue(d,
