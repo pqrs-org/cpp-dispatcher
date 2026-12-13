@@ -2,10 +2,14 @@
 #include "test_wait.hpp"
 #include <atomic>
 #include <boost/ut.hpp>
+#include <csignal>
 #include <iostream>
 #include <latch>
 #include <pqrs/dispatcher.hpp>
 #include <stdexcept>
+#include <sys/wait.h>
+#include <thread>
+#include <unistd.h>
 
 void run_dispatcher_test() {
   using namespace boost::ut;
@@ -168,6 +172,76 @@ void run_dispatcher_test() {
 
     expect(dispatcher_test_access::detach(d, object_id));
     d.terminate();
+  };
+
+  "dispatcher.execution_wrapper contract violations abort"_test = [] {
+    for (int violation = 0; violation < 4; ++violation) {
+      auto child = fork();
+      if (child == 0) {
+        // Exit with failure if a missing abort would otherwise hang the test.
+        std::thread([] {
+          std::this_thread::sleep_for(std::chrono::seconds(2));
+          _exit(1);
+        }).detach();
+
+        auto time_source = std::make_shared<pqrs::dispatcher::pseudo_time_source>();
+        auto callback_entered = make_test_wait();
+        auto release_callback = make_test_wait();
+        auto retained_function = std::make_shared<std::function<void()>>();
+        pqrs::dispatcher::dispatcher d(
+            time_source,
+            [violation, callback_entered, retained_function](const std::function<void()>& function) {
+              if (violation == 0) {
+                return;
+              }
+              if (violation == 1) {
+                function();
+                function();
+                return;
+              }
+              if (violation == 3) {
+                *retained_function = function;
+                function();
+                return;
+              }
+
+              std::thread([function] {
+                function();
+              }).detach();
+              callback_entered->wait_notice();
+            });
+
+        auto object_id = pqrs::dispatcher::detail::make_new_object_id();
+        if (!dispatcher_test_access::attach(d, object_id) ||
+            !dispatcher_test_access::enqueue(d, object_id, [violation, callback_entered, release_callback] {
+              if (violation == 2) {
+                callback_entered->notify();
+                release_callback->wait_notice();
+              } else if (violation == 3) {
+                callback_entered->notify();
+              }
+            })) {
+          _exit(2);
+        }
+
+        if (violation == 3) {
+          callback_entered->wait_notice();
+          dispatcher_test_access::detach(d, object_id);
+          (*retained_function)();
+        }
+
+        std::this_thread::sleep_for(std::chrono::seconds(3));
+        _exit(3);
+      }
+
+      expect(child > 0);
+      if (child > 0) {
+        int status = 0;
+        expect(waitpid(child, &status, 0) == child);
+        expect(WIFSIGNALED(status));
+        expect(WTERMSIG(status) == SIGABRT);
+      }
+    }
   };
 
   "shared_dispatcher.execution_wrapper"_test = [] {

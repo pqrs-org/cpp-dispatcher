@@ -9,6 +9,7 @@
 #include "detail/object_id.hpp"
 #include "time_source.hpp"
 #include <algorithm>
+#include <atomic>
 #include <condition_variable>
 #include <cstdint>
 #include <cstdlib>
@@ -38,7 +39,7 @@ class dispatcher final {
 
 public:
   // `execution_wrapper` must invoke the supplied function exactly once,
-  // synchronously, and return after the function has finished.
+  // synchronously, and return after the function has finished. Violations abort.
   using execution_wrapper = std::function<void(const std::function<void()>&)>;
 
   dispatcher(const dispatcher&) = delete;
@@ -412,7 +413,31 @@ private:
       };
 
       if (execution_wrapper_) {
-        execution_wrapper_(call_function);
+        enum class wrapper_call_state {
+          not_called,
+          running,
+          completed,
+        };
+        auto state = std::make_shared<std::atomic<wrapper_call_state>>(wrapper_call_state::not_called);
+        const auto checked_call_function = [state, &call_function] {
+          auto expected = wrapper_call_state::not_called;
+          if (!state->compare_exchange_strong(expected, wrapper_call_state::running)) {
+            abort();
+          }
+
+          try {
+            call_function();
+          } catch (...) {
+            state->store(wrapper_call_state::completed);
+            throw;
+          }
+          state->store(wrapper_call_state::completed);
+        };
+
+        execution_wrapper_(checked_call_function);
+        if (state->load() != wrapper_call_state::completed) {
+          abort();
+        }
       } else {
         call_function();
       }
