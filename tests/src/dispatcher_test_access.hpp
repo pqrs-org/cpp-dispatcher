@@ -44,10 +44,10 @@ using pqrs::dispatcher::detail::dispatcher_test_access;
 
 template <typename T>
 concept exposes_object_id_operations =
-    requires(T& d, const pqrs::dispatcher::object_id& id) { d.attach(id); } ||
-    requires(T& d, const pqrs::dispatcher::object_id& id) { d.attached(id); } ||
-    requires(T& d, const pqrs::dispatcher::object_id& id) { d.detach(id); } ||
-    requires(T& d, const pqrs::dispatcher::object_id& id) { d.detach(id, [] {}); } ||
-    requires(T& d, const pqrs::dispatcher::object_id& id) { d.enqueue(id, [] {}); };
+    requires(T& d, const pqrs::dispatcher::detail::object_id& id) { d.attach(id); } ||
+    requires(T& d, const pqrs::dispatcher::detail::object_id& id) { d.attached(id); } ||
+    requires(T& d, const pqrs::dispatcher::detail::object_id& id) { d.detach(id); } ||
+    requires(T& d, const pqrs::dispatcher::detail::object_id& id) { d.detach(id, [] {}); } ||
+    requires(T& d, const pqrs::dispatcher::detail::object_id& id) { d.enqueue(id, [] {}); };
 
 static_assert(!exposes_object_id_operations<pqrs::dispatcher::dispatcher>);

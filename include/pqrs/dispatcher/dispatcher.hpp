@@ -6,7 +6,7 @@
 
 // `pqrs::dispatcher::dispatcher` can be used safely in a multi-threaded environment.
 
-#include "object_id.hpp"
+#include "detail/object_id.hpp"
 #include "time_source.hpp"
 #include <algorithm>
 #include <condition_variable>
@@ -133,7 +133,7 @@ private:
     stopped,
   };
 
-  bool attach(const object_id& object_id) {
+  bool attach(const detail::object_id& object_id) {
     std::lock_guard<std::mutex> lock(mutex_);
 
     if (state_ != state::running) {
@@ -187,11 +187,11 @@ private:
 
   // Returns false if the ID is no longer attached. That result does not wait
   // for another detach of the same ID or for its running callback to finish.
-  bool detach(const object_id& object_id) {
+  bool detach(const detail::object_id& object_id) {
     return detach_impl(object_id, nullptr);
   }
 
-  bool detach_impl(const object_id& object_id,
+  bool detach_impl(const detail::object_id& object_id,
                    cleanup_detach_reservation* reservation) {
     // Erase `object_id` from object_ids_ if exists.
 
@@ -246,7 +246,7 @@ private:
   // - Do not wait (thread::join, etc.) in `function` in order to avoid a deadlock.
   // - If `detach` is called from the dispatcher thread, `function` is executed inline.
   //   Termination waits for an accepted detach to finish preparing cleanup.
-  bool detach(const object_id& object_id,
+  bool detach(const detail::object_id& object_id,
               std::function<void()> function) {
     if (!function) {
       return detach(object_id);
@@ -298,7 +298,7 @@ private:
     pending_cleanup_detaches_cv_.notify_all();
   }
 
-  [[nodiscard]] bool attached(const object_id& object_id) {
+  [[nodiscard]] bool attached(const detail::object_id& object_id) {
     std::lock_guard<std::mutex> lock(mutex_);
 
     return object_ids_.contains(object_id.get());
@@ -308,7 +308,7 @@ private:
   // - Returns false if `function` is empty, the dispatcher is terminating or
   //   already terminated, or `object_id` is not attached.
   // - Do not wait (thread::join, etc.) in `function` in order to avoid a deadlock.
-  bool enqueue(const object_id& object_id,
+  bool enqueue(const detail::object_id& object_id,
                std::function<void()> function,
                time_point when = when_immediately()) {
     if (!function) {

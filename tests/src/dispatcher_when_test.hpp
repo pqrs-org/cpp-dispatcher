@@ -46,7 +46,7 @@ void run_dispatcher_when_test() {
     std::promise<void> ran;
     auto result = ran.get_future();
     dispatcher::dispatcher d(source);
-    auto id = dispatcher::make_new_object_id();
+    auto id = dispatcher::detail::make_new_object_id();
     expect(dispatcher_test_access::attach(d, id));
     expect(dispatcher_test_access::enqueue(d, id, [&] {
       ran.set_value();
@@ -66,7 +66,7 @@ void run_dispatcher_when_test() {
     using namespace std::chrono_literals;
     namespace dispatcher = pqrs::dispatcher;
     const auto deadline = dispatcher::time_point(1h);
-    const auto nested_id = dispatcher::make_new_object_id();
+    const auto nested_id = dispatcher::detail::make_new_object_id();
     dispatcher::dispatcher d(std::weak_ptr<dispatcher::time_source>{});
     std::atomic<bool> attach_once{true};
     auto source = std::make_shared<dispatcher_when_test::callback_time_source>([&] {
@@ -79,7 +79,7 @@ void run_dispatcher_when_test() {
 
     std::promise<void> ran;
     auto result = ran.get_future();
-    auto id = dispatcher::make_new_object_id();
+    auto id = dispatcher::detail::make_new_object_id();
     expect(dispatcher_test_access::attach(d, id));
     expect(dispatcher_test_access::enqueue(d, id, [&] {
       ran.set_value();
@@ -103,7 +103,7 @@ void run_dispatcher_when_test() {
       {
         pqrs::dispatcher::dispatcher d(time_source);
 
-        auto object_id = pqrs::dispatcher::make_new_object_id();
+        auto object_id = pqrs::dispatcher::detail::make_new_object_id();
         expect(dispatcher_test_access::attach(d, object_id));
 
         time_source->set_now(pqrs::dispatcher::time_point(std::chrono::milliseconds(0)));

@@ -79,7 +79,7 @@ public:
     static auto holder = [] {
       // Pending callbacks can own object IDs. Keep the registry alive
       // through the holder's destructor, which can release those callbacks.
-      (void)active_object_id_count();
+      (void)pqrs::dispatcher::detail::active_object_id_count();
       return shared_dispatcher{};
     }();
     return holder;

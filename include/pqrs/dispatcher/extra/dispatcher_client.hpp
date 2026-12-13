@@ -93,6 +93,6 @@ protected:
   const std::weak_ptr<dispatcher> weak_dispatcher_;
 
 private:
-  object_id object_id_{make_new_object_id()};
+  pqrs::dispatcher::detail::object_id object_id_{pqrs::dispatcher::detail::make_new_object_id()};
 };
 } // namespace pqrs::dispatcher::extra

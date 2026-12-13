@@ -28,7 +28,7 @@ void run_dispatcher_test() {
 
       pqrs::dispatcher::dispatcher d(time_source);
 
-      auto object_id = pqrs::dispatcher::make_new_object_id();
+      auto object_id = pqrs::dispatcher::detail::make_new_object_id();
       expect(dispatcher_test_access::attach(d, object_id));
 
       expect(!d.dispatcher_thread());
@@ -77,7 +77,7 @@ void run_dispatcher_test() {
 
       pqrs::dispatcher::dispatcher d(time_source);
 
-      auto object_id = pqrs::dispatcher::make_new_object_id();
+      auto object_id = pqrs::dispatcher::detail::make_new_object_id();
       expect(dispatcher_test_access::attach(d, object_id));
 
       expect(dispatcher_test_access::enqueue(d,
@@ -139,7 +139,7 @@ void run_dispatcher_test() {
           wrapper_finished->notify();
         });
 
-    auto object_id = pqrs::dispatcher::make_new_object_id();
+    auto object_id = pqrs::dispatcher::detail::make_new_object_id();
     expect(dispatcher_test_access::attach(d, object_id));
 
     auto captured_resource = std::shared_ptr<int>(
@@ -189,7 +189,7 @@ void run_dispatcher_test() {
         });
 
     auto d = pqrs::dispatcher::extra::get_shared_dispatcher();
-    auto object_id = pqrs::dispatcher::make_new_object_id();
+    auto object_id = pqrs::dispatcher::detail::make_new_object_id();
     expect(dispatcher_test_access::attach(*d, object_id));
 
     expect(dispatcher_test_access::enqueue(*d,
@@ -213,7 +213,7 @@ void run_dispatcher_test() {
     pqrs::dispatcher::extra::detail::shared_dispatcher shared;
     shared.initialize();
     auto d = shared.get_dispatcher();
-    auto object_id = pqrs::dispatcher::make_new_object_id();
+    auto object_id = pqrs::dispatcher::detail::make_new_object_id();
     expect(dispatcher_test_access::attach(*d, object_id));
 
     auto started = make_test_wait();
@@ -247,7 +247,7 @@ void run_dispatcher_test() {
   "dispatcher.concurrent_terminate"_test = [] {
     auto time_source = std::make_shared<pqrs::dispatcher::pseudo_time_source>();
     pqrs::dispatcher::dispatcher d(time_source);
-    auto object_id = pqrs::dispatcher::make_new_object_id();
+    auto object_id = pqrs::dispatcher::detail::make_new_object_id();
     expect(dispatcher_test_access::attach(d, object_id));
 
     std::latch worker_started(1);
@@ -283,7 +283,7 @@ void run_dispatcher_test() {
     auto time_source = std::make_shared<pqrs::dispatcher::pseudo_time_source>();
     pqrs::dispatcher::dispatcher d(time_source);
     pqrs::dispatcher::dispatcher other(time_source);
-    auto object_id = pqrs::dispatcher::make_new_object_id();
+    auto object_id = pqrs::dispatcher::detail::make_new_object_id();
     expect(dispatcher_test_access::attach(d, object_id));
 
     auto checked = make_test_wait();
@@ -317,7 +317,7 @@ void run_dispatcher_test() {
 
       pqrs::dispatcher::dispatcher d(time_source);
 
-      auto object_id = pqrs::dispatcher::make_new_object_id();
+      auto object_id = pqrs::dispatcher::detail::make_new_object_id();
       expect(dispatcher_test_access::attach(d, object_id));
 
       expect(dispatcher_test_access::detach(d, object_id));
@@ -346,7 +346,7 @@ void run_dispatcher_test() {
 
       pqrs::dispatcher::dispatcher d(time_source);
 
-      auto object_id = pqrs::dispatcher::make_new_object_id();
+      auto object_id = pqrs::dispatcher::detail::make_new_object_id();
       expect(dispatcher_test_access::attach(d, object_id));
 
       expect(dispatcher_test_access::detach(d, object_id));
@@ -376,7 +376,7 @@ void run_dispatcher_test() {
 
       d.terminate();
 
-      auto object_id = pqrs::dispatcher::make_new_object_id();
+      auto object_id = pqrs::dispatcher::detail::make_new_object_id();
       auto result = dispatcher_test_access::attach(d, object_id);
 
       expect(!result);
