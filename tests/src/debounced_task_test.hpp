@@ -67,6 +67,39 @@ void run_debounced_task_test() {
   using namespace boost::ut;
   using namespace boost::ut::literals;
 
+  "dispatcher.debounced_task.empty_function_cancels"_test = [] {
+    using namespace std::chrono_literals;
+    namespace dispatcher = pqrs::dispatcher;
+
+    for (bool use_after : {false, true}) {
+      auto time_source = std::make_shared<dispatcher::pseudo_time_source>();
+      auto d = std::make_shared<dispatcher::dispatcher>(time_source);
+      auto t = std::make_unique<debounced_task_test>(d);
+      size_t calls = 0;
+
+      expect(t->debounce_at([&] {
+        ++calls;
+      },
+                            dispatcher::time_point(100ms)));
+      t->wait_until_dispatched();
+
+      if (use_after) {
+        expect(t->debounce_after({}, 100ms));
+      } else {
+        expect(t->debounce_at({}, dispatcher::time_point(100ms)));
+      }
+      t->wait_until_dispatched();
+
+      time_source->set_now(dispatcher::time_point(100ms));
+      d->invoke();
+      t->wait_at(dispatcher::time_point(100ms));
+      expect(calls == 0u);
+
+      t.reset();
+      d->terminate();
+    }
+  };
+
   "dispatcher.debounced_task"_test = [] {
     std::cout << "dispatcher.debounced_task" << std::endl;
 

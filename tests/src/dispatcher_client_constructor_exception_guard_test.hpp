@@ -1,3 +1,4 @@
+#include "test_wait.hpp"
 #include <boost/ut.hpp>
 #include <csignal>
 #include <pqrs/dispatcher.hpp>
@@ -93,6 +94,10 @@ void run_dispatcher_client_constructor_exception_guard_test() {
     expect(!client.attached());
     client.detach_with_cleanup(cleanup);
     expect(calls == 1u);
+    dispatcher_client_constructor_exception_guard_test::test_task empty_cleanup_client(dispatcher);
+    expect(empty_cleanup_client.attached());
+    empty_cleanup_client.detach_with_cleanup({});
+    expect(!empty_cleanup_client.attached());
     dispatcher->terminate();
     dispatcher_client_constructor_exception_guard_test::test_task stopped_client(dispatcher);
     expect(!stopped_client.attached());
@@ -101,6 +106,19 @@ void run_dispatcher_client_constructor_exception_guard_test() {
     dispatcher.reset();
     stopped_client.detach_with_cleanup(cleanup);
     expect(calls == 1u);
+  };
+
+  "dispatcher_client.empty_enqueue"_test = [] {
+    auto source = std::make_shared<pqrs::dispatcher::pseudo_time_source>();
+    auto dispatcher = std::make_shared<pqrs::dispatcher::dispatcher>(source);
+    dispatcher_client_constructor_exception_guard_test::test_task client(dispatcher);
+    expect(!client.enqueue_to_dispatcher({}));
+
+    auto done = make_test_wait();
+    expect(client.enqueue_to_dispatcher([done] {
+      done->notify();
+    }));
+    done->wait_notice();
   };
 
   "dispatcher.terminate_rejects_attached_client"_test = [] {

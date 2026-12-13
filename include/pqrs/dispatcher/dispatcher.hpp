@@ -242,11 +242,16 @@ private:
   //   Returns false if the object was already detached.
   //   An already detached result does not wait for another detach to finish.
   // - Exceptions from cleanup propagate to the caller of detach.
+  // - An empty function detaches without running cleanup.
   // - Do not wait (thread::join, etc.) in `function` in order to avoid a deadlock.
   // - If `detach` is called from the dispatcher thread, `function` is executed inline.
   //   Termination waits for an accepted detach to finish preparing cleanup.
   bool detach(const object_id& object_id,
               std::function<void()> function) {
+    if (!function) {
+      return detach(object_id);
+    }
+
     cleanup_detach_reservation reservation(*this);
     if (!detach_impl(object_id, &reservation)) {
       return false;
@@ -300,11 +305,16 @@ private:
   }
 
   // Note:
-  // - Returns false if the dispatcher is terminating, already terminated, or `object_id` is not attached.
+  // - Returns false if `function` is empty, the dispatcher is terminating or
+  //   already terminated, or `object_id` is not attached.
   // - Do not wait (thread::join, etc.) in `function` in order to avoid a deadlock.
   bool enqueue(const object_id& object_id,
                std::function<void()> function,
                time_point when = when_immediately()) {
+    if (!function) {
+      return false;
+    }
+
     auto id = object_id.get();
     std::unique_ptr<entry> new_entry;
 

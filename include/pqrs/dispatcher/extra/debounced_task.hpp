@@ -33,8 +33,14 @@ public:
     }
   }
 
+  // An empty function cancels pending work and returns whether cancellation
+  // was accepted by the dispatcher.
   bool debounce_at(std::function<void()> function,
                    time_point when) {
+    if (!function) {
+      return enqueue_cancel();
+    }
+
     return dispatcher_client_.enqueue_to_dispatcher([this, function = std::move(function), when] mutable {
       auto generation = ++generation_;
 
@@ -52,16 +58,24 @@ public:
 
   bool debounce_after(std::function<void()> function,
                       duration delay) {
+    if (!function) {
+      return enqueue_cancel();
+    }
+
     return debounce_at(std::move(function), dispatcher_client_.when_now() + delay);
   }
 
   void cancel() {
-    dispatcher_client_.enqueue_to_dispatcher([this] {
+    enqueue_cancel();
+  }
+
+private:
+  bool enqueue_cancel() {
+    return dispatcher_client_.enqueue_to_dispatcher([this] {
       ++generation_;
     });
   }
 
-private:
   dispatcher_client& dispatcher_client_;
   uint64_t generation_{0};
 };

@@ -25,8 +25,8 @@ public:
     }
   }
 
-  // Returns false if the dispatcher is unavailable, terminating, already
-  // terminated, or this client is no longer attached.
+  // Returns false if `function` is empty, the dispatcher is unavailable,
+  // terminating or terminated, or this client is no longer attached.
   bool enqueue_to_dispatcher(std::function<void()> function,
                              time_point when = dispatcher::when_immediately()) const {
     if (auto d = weak_dispatcher_.lock()) {
@@ -81,8 +81,8 @@ protected:
   }
 
   // A registered client's first detach runs cleanup on the worker before
-  // returning. No cleanup runs if the client was never registered or was
-  // already detached.
+  // returning. An empty function detaches without cleanup. No cleanup runs
+  // if the client was never registered or was already detached.
   void detach_from_dispatcher(std::function<void()> function) const {
     if (auto d = weak_dispatcher_.lock()) {
       d->detach(object_id_, std::move(function));
