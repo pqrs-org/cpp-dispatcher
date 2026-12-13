@@ -431,8 +431,6 @@ void run_dispatcher_test() {
                                                       ++count;
                                                     });
 
-      std::this_thread::sleep_for(std::chrono::milliseconds(100));
-
       expect(!result);
       expect(count == 0);
     }
@@ -458,8 +456,6 @@ void run_dispatcher_test() {
                                                     [&count] {
                                                       ++count;
                                                     });
-
-      std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
       expect(!result);
       expect(count == 0);

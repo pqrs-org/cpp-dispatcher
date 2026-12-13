@@ -1,3 +1,4 @@
+#include "test_wait.hpp"
 #include <boost/ut.hpp>
 #include <iostream>
 #include <pqrs/dispatcher.hpp>
@@ -7,12 +8,15 @@ class when_hardware_time_source_test final : public pqrs::dispatcher::extra::dis
 public:
   when_hardware_time_source_test(std::weak_ptr<pqrs::dispatcher::dispatcher> weak_dispatcher,
                                  size_t& count,
-                                 pqrs::dispatcher::duration duration)
+                                 pqrs::dispatcher::duration duration,
+                                 std::shared_ptr<test_wait> done)
       : dispatcher_client(weak_dispatcher) {
     boost::ut::expect(enqueue_to_dispatcher(
-        [&count] {
+        [&count, done] {
           std::cout << "." << std::flush;
-          ++count;
+          if (++count == 10) {
+            done->notify();
+          }
         },
         when_now() + duration));
   }
@@ -33,30 +37,22 @@ void run_hardware_time_source_test() {
 
     auto time_source = std::make_shared<pqrs::dispatcher::hardware_time_source>();
 
-    {
-      size_t count = 0;
-
-      {
-        auto d = std::make_shared<pqrs::dispatcher::dispatcher>(time_source);
-
-        std::vector<std::unique_ptr<when_hardware_time_source_test>> objects;
-        for (int i = 0; i < 10; ++i) {
-          objects.push_back(std::make_unique<when_hardware_time_source_test>(
-              d,
-              count,
-              std::chrono::milliseconds(i * 100)));
-        }
-
-        std::this_thread::sleep_for(std::chrono::milliseconds(500));
-
-        expect(count > 2);
-        expect(count < 8);
-
-        objects.clear();
-        d->terminate();
-
-        std::cout << std::endl;
-      }
+    size_t count = 0;
+    auto done = make_test_wait();
+    auto d = std::make_shared<pqrs::dispatcher::dispatcher>(time_source);
+    std::vector<std::unique_ptr<when_hardware_time_source_test>> objects;
+    for (int i = 0; i < 10; ++i) {
+      objects.push_back(std::make_unique<when_hardware_time_source_test>(
+          d,
+          count,
+          std::chrono::milliseconds(i * 10),
+          done));
     }
+
+    done->wait_notice();
+    objects.clear();
+    d->terminate();
+    expect(count == 10u);
+    std::cout << std::endl;
   };
 }

@@ -52,6 +52,18 @@ public:
     timer_.set_interval(interval);
   }
 
+  void wait_at(pqrs::dispatcher::time_point when) {
+    auto done = make_test_wait();
+    auto enqueued = enqueue_to_dispatcher([done] {
+      done->notify();
+    },
+                                          when);
+    boost::ut::expect(enqueued);
+    if (enqueued) {
+      done->wait_notice();
+    }
+  }
+
 private:
   size_t& count_;
   pqrs::dispatcher::extra::timer timer_;
@@ -81,21 +93,11 @@ void run_timer_test() {
 
     t.start_empty(5ms);
     expect(!t.enabled());
-
-    auto drained = make_test_wait();
-    expect(t.enqueue_to_dispatcher([drained] {
-      drained->notify();
-    }));
-    drained->wait_notice();
+    t.wait_at(dispatcher::time_point(10ms));
 
     clock->set_now(dispatcher::time_point(100ms));
     d->invoke();
-    auto advanced = make_test_wait();
-    expect(t.enqueue_to_dispatcher([advanced] {
-      advanced->notify();
-    },
-                                   dispatcher::time_point(100ms)));
-    advanced->wait_notice();
+    t.wait_at(dispatcher::time_point(100ms));
     expect(calls == 1u);
   };
 
@@ -111,20 +113,11 @@ void run_timer_test() {
     size_t calls = 0;
     timer_test t(d, calls, 1ms, [] {}, false);
 
-    auto drain_until = [&](dispatcher::time_point when) {
-      auto done = make_test_wait();
-      expect(t.enqueue_to_dispatcher([done] {
-        done->notify();
-      },
-                                     when));
-      done->wait_notice();
-    };
-
     t.set_interval(1ms);
-    drain_until(dispatcher::time_point(10ms));
+    t.wait_at(dispatcher::time_point(10ms));
     const auto calls_before_advancing = worker_calls.load();
     clock->set_now(dispatcher::time_point(20ms));
-    drain_until(dispatcher::time_point(20ms));
+    t.wait_at(dispatcher::time_point(20ms));
     expect(worker_calls.load() == calls_before_advancing + 1u);
     expect(!t.enabled());
     expect(calls == 0u);
@@ -157,11 +150,7 @@ void run_timer_test() {
         t.start(interval, [] {});
         expect(!t.enabled());
 
-        auto drained = make_test_wait();
-        expect(t.enqueue_to_dispatcher([drained] {
-          drained->notify();
-        }));
-        drained->wait_notice();
+        t.wait_at(dispatcher::time_point(10ms));
       }
       d->terminate();
       expect(calls == 1u);
@@ -191,61 +180,55 @@ void run_timer_test() {
     });
     fired->wait_notice();
 
-    auto drain_until = [&](dispatcher::time_point when) {
-      auto done = make_test_wait();
-      expect(t.enqueue_to_dispatcher([done] {
-        done->notify();
-      },
-                                     when));
-      done->wait_notice();
-    };
-
     clock->set_now(dispatcher::time_point(15ms));
     d->invoke();
     periodic_selected->wait_notice();
     t.set_interval(100ms);
     resume_periodic->notify();
-    drain_until(dispatcher::time_point(15ms));
+    t.wait_at(dispatcher::time_point(15ms));
     expect(calls == 1u);
 
     clock->set_now(dispatcher::time_point(114ms));
-    drain_until(dispatcher::time_point(114ms));
+    t.wait_at(dispatcher::time_point(114ms));
     expect(calls == 1u);
 
     clock->set_now(dispatcher::time_point(115ms));
-    drain_until(dispatcher::time_point(115ms));
+    t.wait_at(dispatcher::time_point(115ms));
     expect(calls == 2u);
   };
 
   "dispatcher.timer"_test = [] {
     std::cout << "dispatcher.timer" << std::endl;
 
-    auto time_source = std::make_shared<pqrs::dispatcher::hardware_time_source>();
+    namespace dispatcher = pqrs::dispatcher;
+    auto clock = std::make_shared<dispatcher::pseudo_time_source>();
+    clock->set_now(dispatcher::time_point(10ms));
+    auto d = std::make_shared<dispatcher::dispatcher>(clock);
+    size_t count = 0;
+    auto t = std::make_unique<timer_test>(d, count, 100ms, [] {}, false);
 
-    {
-      size_t count = 0;
+    t->start(100ms, [] {});
+    expect(t->enabled());
+    t->wait_at(dispatcher::time_point(10ms));
+    expect(count == 1u);
 
-      {
-        auto d = std::make_shared<pqrs::dispatcher::dispatcher>(time_source);
-
-        auto t = std::make_unique<timer_test>(d, count, std::chrono::milliseconds(100), [] {});
-
-        expect(t->enabled());
-
-        std::this_thread::sleep_for(std::chrono::milliseconds(500));
-
-        t->stop();
-
-        expect(!t->enabled());
-
-        t = nullptr;
-
-        expect(count > 2);
-        expect(count < 8);
-
-        d->terminate();
-      }
+    for (auto now : {110ms, 210ms, 310ms}) {
+      clock->set_now(dispatcher::time_point(now));
+      d->invoke();
+      t->wait_at(dispatcher::time_point(now));
     }
+    expect(count == 4u);
+
+    t->stop();
+    expect(!t->enabled());
+    t->wait_at(dispatcher::time_point(310ms));
+    clock->set_now(dispatcher::time_point(410ms));
+    d->invoke();
+    t->wait_at(dispatcher::time_point(410ms));
+    expect(count == 4u);
+
+    t.reset();
+    d->terminate();
   };
 
   "dispatcher.timer (destroy timer itself in callback)"_test = [] {
@@ -318,55 +301,59 @@ void run_timer_test() {
   "dispatcher.timer (stop timer immediately)"_test = [] {
     std::cout << "dispatcher.timer (stop timer immediately)" << std::endl;
 
-    auto time_source = std::make_shared<pqrs::dispatcher::hardware_time_source>();
+    namespace dispatcher = pqrs::dispatcher;
+    auto clock = std::make_shared<dispatcher::pseudo_time_source>();
+    clock->set_now(dispatcher::time_point(10ms));
+    auto d = std::make_shared<dispatcher::dispatcher>(clock);
+    size_t count = 0;
+    auto t = std::make_unique<timer_test>(d, count, 100ms, [] {}, false);
 
-    {
-      size_t count = 0;
+    t->start(100ms, [] {});
+    t->stop();
+    t->wait_at(dispatcher::time_point(10ms));
+    expect(count == 1_i);
 
-      auto d = std::make_shared<pqrs::dispatcher::dispatcher>(time_source);
+    clock->set_now(dispatcher::time_point(110ms));
+    d->invoke();
+    t->wait_at(dispatcher::time_point(110ms));
+    expect(count == 1_i);
 
-      std::shared_ptr<timer_test> t;
-
-      t = std::make_shared<timer_test>(d, count, std::chrono::milliseconds(100), [] {});
-      t->stop();
-
-      std::this_thread::sleep_for(std::chrono::milliseconds(500));
-
-      expect(count == 1_i);
-
-      t.reset();
-      d->terminate();
-    }
+    t.reset();
+    d->terminate();
   };
 
   "dispatcher.timer (set_interval)"_test = [] {
-    std::cout << "dispatcher.timer (set_intervald)" << std::endl;
+    std::cout << "dispatcher.timer (set_interval)" << std::endl;
 
-    auto time_source = std::make_shared<pqrs::dispatcher::hardware_time_source>();
+    namespace dispatcher = pqrs::dispatcher;
+    auto clock = std::make_shared<dispatcher::pseudo_time_source>();
+    clock->set_now(dispatcher::time_point(10ms));
+    auto d = std::make_shared<dispatcher::dispatcher>(clock);
+    size_t count = 0;
+    auto t = std::make_unique<timer_test>(d, count, 10s, [] {}, false);
 
-    {
-      size_t count = 0;
+    t->start(10s, [] {});
+    t->wait_at(dispatcher::time_point(10ms));
+    expect(count == 1_i);
 
-      auto d = std::make_shared<pqrs::dispatcher::dispatcher>(time_source);
-
-      std::shared_ptr<timer_test> t;
-
-      t = std::make_shared<timer_test>(d, count, std::chrono::milliseconds(10000), [] {});
-
-      std::this_thread::sleep_for(std::chrono::milliseconds(500));
-
-      expect(count == 1_i);
-
-      t->set_interval(std::chrono::milliseconds(100));
-
-      std::this_thread::sleep_for(std::chrono::milliseconds(500));
-
-      expect(count > 2);
-      expect(count < 8);
-
-      t.reset();
-      d->terminate();
+    t->set_interval(100ms);
+    t->wait_at(dispatcher::time_point(10ms));
+    for (auto now : {110ms, 210ms, 310ms}) {
+      clock->set_now(dispatcher::time_point(now));
+      d->invoke();
+      t->wait_at(dispatcher::time_point(now));
     }
+    expect(count == 4u);
+
+    t->stop();
+    t->wait_at(dispatcher::time_point(310ms));
+    clock->set_now(dispatcher::time_point(10010ms));
+    d->invoke();
+    t->wait_at(dispatcher::time_point(10010ms));
+    expect(count == 4u);
+
+    t.reset();
+    d->terminate();
   };
 
   "dispatcher.timer (ignore start after terminate)"_test = [] {
