@@ -1,10 +1,10 @@
 #include "dispatcher_test_access.hpp"
+#include "test_wait.hpp"
 #include <atomic>
 #include <boost/ut.hpp>
 #include <csignal>
 #include <iostream>
 #include <pqrs/dispatcher.hpp>
-#include <pqrs/thread_wait.hpp>
 #include <stdexcept>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -147,7 +147,7 @@ void run_dispatcher_detach_test() {
       auto object_id = pqrs::dispatcher::make_new_object_id();
       expect(dispatcher_test_access::attach(d, object_id));
 
-      auto ready = pqrs::make_thread_wait();
+      auto ready = make_test_wait();
 
       std::thread terminate_thread([&] {
         ready->wait_notice();
@@ -254,7 +254,7 @@ void run_dispatcher_detach_test() {
       auto object_id = pqrs::dispatcher::make_new_object_id();
       expect(dispatcher_test_access::attach(d, object_id));
 
-      auto detached = pqrs::make_thread_wait();
+      auto detached = make_test_wait();
 
       expect(dispatcher_test_access::enqueue(d,
                                              object_id,
@@ -270,8 +270,8 @@ void run_dispatcher_detach_test() {
 
   "dispatcher.detach_cancels_callback_pending_inside_wrapper"_test = [] {
     auto time_source = std::make_shared<pqrs::dispatcher::pseudo_time_source>();
-    auto entered_wrapper = pqrs::make_thread_wait();
-    auto resume_wrapper = pqrs::make_thread_wait();
+    auto entered_wrapper = make_test_wait();
+    auto resume_wrapper = make_test_wait();
     pqrs::dispatcher::dispatcher d(time_source, [&](const std::function<void()>& function) {
       entered_wrapper->notify();
       resume_wrapper->wait_notice();
@@ -307,8 +307,8 @@ void run_dispatcher_detach_test() {
     auto object_id = pqrs::dispatcher::make_new_object_id();
     expect(dispatcher_test_access::attach(d, object_id));
 
-    auto started = pqrs::make_thread_wait();
-    auto release = pqrs::make_thread_wait();
+    auto started = make_test_wait();
+    auto release = make_test_wait();
     expect(dispatcher_test_access::enqueue(d, object_id, [=] {
       started->notify();
       release->wait_notice();
@@ -344,8 +344,8 @@ void run_dispatcher_detach_test() {
     expect(dispatcher_test_access::attach(d, object_id));
     expect(dispatcher_test_access::attach(d, blocker_id));
 
-    auto started = pqrs::make_thread_wait();
-    auto release = pqrs::make_thread_wait();
+    auto started = make_test_wait();
+    auto release = make_test_wait();
     expect(dispatcher_test_access::enqueue(d, blocker_id, [&, started, release] {
       expect(dispatcher_test_access::detach(d, blocker_id));
       started->notify();
@@ -375,8 +375,8 @@ void run_dispatcher_detach_test() {
     expect(dispatcher_test_access::attach(d, blocker_id));
     expect(dispatcher_test_access::attach(d, cleanup_id));
 
-    auto started = pqrs::make_thread_wait();
-    auto release = pqrs::make_thread_wait();
+    auto started = make_test_wait();
+    auto release = make_test_wait();
     expect(dispatcher_test_access::enqueue(d, blocker_id, [&, started, release] {
       expect(dispatcher_test_access::detach(d, blocker_id));
       started->notify();
@@ -418,8 +418,8 @@ void run_dispatcher_detach_test() {
     expect(dispatcher_test_access::attach(d, blocker_id));
     expect(dispatcher_test_access::attach(d, cleanup_id));
 
-    auto worker_started = pqrs::make_thread_wait();
-    auto release_worker = pqrs::make_thread_wait();
+    auto worker_started = make_test_wait();
+    auto release_worker = make_test_wait();
     expect(dispatcher_test_access::enqueue(d, blocker_id, [&, worker_started, release_worker] {
       expect(dispatcher_test_access::detach(d, blocker_id));
       worker_started->notify();
@@ -427,8 +427,8 @@ void run_dispatcher_detach_test() {
     }));
     worker_started->wait_notice();
 
-    auto capture_released = pqrs::make_thread_wait();
-    auto release_capture = pqrs::make_thread_wait();
+    auto capture_released = make_test_wait();
+    auto release_capture = make_test_wait();
     auto capture = std::shared_ptr<int>(new int, [=](int* value) {
       capture_released->notify();
       release_capture->wait_notice();

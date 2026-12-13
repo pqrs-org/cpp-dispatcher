@@ -1,7 +1,7 @@
+#include "test_wait.hpp"
 #include <boost/ut.hpp>
 #include <iostream>
 #include <pqrs/dispatcher.hpp>
-#include <pqrs/thread_wait.hpp>
 
 namespace {
 class timer_test final : public pqrs::dispatcher::extra::dispatcher_client {
@@ -40,6 +40,10 @@ public:
         duration);
   }
 
+  void start_empty(std::chrono::milliseconds duration) {
+    timer_.start({}, duration);
+  }
+
   bool enabled() const {
     return timer_.enabled();
   }
@@ -59,6 +63,42 @@ void run_timer_test() {
   using namespace boost::ut::literals;
   using namespace std::chrono_literals;
 
+  "dispatcher.timer stops for an empty function"_test = [] {
+    namespace dispatcher = pqrs::dispatcher;
+    auto clock = std::make_shared<dispatcher::pseudo_time_source>();
+    clock->set_now(dispatcher::time_point(10ms));
+    auto d = std::make_shared<dispatcher::dispatcher>(clock);
+    size_t calls = 0;
+    timer_test t(d, calls, 5ms, [] {}, false);
+
+    auto fired = make_test_wait();
+    t.start(5ms, [fired] {
+      fired->notify();
+    });
+    fired->wait_notice();
+    expect(t.enabled());
+    expect(calls == 1u);
+
+    t.start_empty(5ms);
+    expect(!t.enabled());
+
+    auto drained = make_test_wait();
+    expect(t.enqueue_to_dispatcher([drained] {
+      drained->notify();
+    }));
+    drained->wait_notice();
+
+    clock->set_now(dispatcher::time_point(100ms));
+    d->invoke();
+    auto advanced = make_test_wait();
+    expect(t.enqueue_to_dispatcher([advanced] {
+      advanced->notify();
+    },
+                                   dispatcher::time_point(100ms)));
+    advanced->wait_notice();
+    expect(calls == 1u);
+  };
+
   "dispatcher.timer stores interval while stopped"_test = [] {
     namespace dispatcher = pqrs::dispatcher;
     auto clock = std::make_shared<dispatcher::pseudo_time_source>();
@@ -72,7 +112,7 @@ void run_timer_test() {
     timer_test t(d, calls, 1ms, [] {}, false);
 
     auto drain_until = [&](dispatcher::time_point when) {
-      auto done = pqrs::make_thread_wait();
+      auto done = make_test_wait();
       expect(t.enqueue_to_dispatcher([done] {
         done->notify();
       },
@@ -89,7 +129,7 @@ void run_timer_test() {
     expect(!t.enabled());
     expect(calls == 0u);
 
-    auto fired = pqrs::make_thread_wait();
+    auto fired = make_test_wait();
     t.start(5ms, [fired] {
       fired->notify();
     });
@@ -105,7 +145,7 @@ void run_timer_test() {
       clock->set_now(dispatcher::time_point(10ms));
       auto d = std::make_shared<dispatcher::dispatcher>(clock);
       size_t calls = 0;
-      auto fired = pqrs::make_thread_wait();
+      auto fired = make_test_wait();
       {
         timer_test t(d, calls, 100ms, [fired] {
           fired->notify();
@@ -117,7 +157,7 @@ void run_timer_test() {
         t.start(interval, [] {});
         expect(!t.enabled());
 
-        auto drained = pqrs::make_thread_wait();
+        auto drained = make_test_wait();
         expect(t.enqueue_to_dispatcher([drained] {
           drained->notify();
         }));
@@ -132,8 +172,8 @@ void run_timer_test() {
     namespace dispatcher = pqrs::dispatcher;
     auto clock = std::make_shared<dispatcher::pseudo_time_source>();
     clock->set_now(dispatcher::time_point(10ms));
-    auto periodic_selected = pqrs::make_thread_wait();
-    auto resume_periodic = pqrs::make_thread_wait();
+    auto periodic_selected = make_test_wait();
+    auto resume_periodic = make_test_wait();
     unsigned int worker_calls = 0;
     auto d = std::make_shared<dispatcher::dispatcher>(clock, [&](const std::function<void()>& function) {
       // The start command and initial callback run before the first tick.
@@ -145,14 +185,14 @@ void run_timer_test() {
     });
 
     size_t calls = 0;
-    auto fired = pqrs::make_thread_wait();
+    auto fired = make_test_wait();
     timer_test t(d, calls, 5ms, [fired] {
       fired->notify();
     });
     fired->wait_notice();
 
     auto drain_until = [&](dispatcher::time_point when) {
-      auto done = pqrs::make_thread_wait();
+      auto done = make_test_wait();
       expect(t.enqueue_to_dispatcher([done] {
         done->notify();
       },
@@ -243,14 +283,14 @@ void run_timer_test() {
       auto timer = std::make_shared<timer_test>(d, calls, 1h, [] {}, false);
       auto weak_timer = std::weak_ptr(timer);
 
-      auto fired = pqrs::make_thread_wait();
+      auto fired = make_test_wait();
       timer->start(1h, [timer, fired] {
         fired->notify();
       });
       fired->wait_notice();
 
-      auto blocked = pqrs::make_thread_wait();
-      auto release = pqrs::make_thread_wait();
+      auto blocked = make_test_wait();
+      auto release = make_test_wait();
       expect(control.enqueue_to_dispatcher([blocked, release] {
         blocked->notify();
         release->wait_notice();
@@ -265,7 +305,7 @@ void run_timer_test() {
       timer.reset();
       expect(!weak_timer.expired());
 
-      auto drained = pqrs::make_thread_wait();
+      auto drained = make_test_wait();
       expect(control.enqueue_to_dispatcher([drained] {
         drained->notify();
       }));

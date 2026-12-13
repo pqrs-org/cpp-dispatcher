@@ -33,10 +33,10 @@ public:
   }
 
   // First, `function` is called once, and then `function` is called every interval specified by `interval`.
-  // A zero or negative interval stops the timer.
+  // An empty function or a zero or negative interval stops the timer.
   void start(std::function<void()> function,
              duration interval) {
-    if (interval <= duration::zero()) {
+    if (!function || interval <= duration::zero()) {
       stop();
       return;
     }

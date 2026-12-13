@@ -6,13 +6,9 @@
 A C++ implementation of header-only single threaded dispatcher.
 The main aim of this library is to avoid calling function with a released object.
 
-## Requirements
-
-cpp-dispatcher depends [pqrs::thread_wait](https://github.com/pqrs-org/cpp-thread_wait).
-
 ## Install
 
-Copy `include/pqrs` and `vendor/vendor/include` directories into your include directory.
+Copy `include/pqrs` into your include directory.
 
 ## Refreshing vendored dependencies
 

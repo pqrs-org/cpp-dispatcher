@@ -1,8 +1,8 @@
+#include "test_wait.hpp"
 #include <boost/ut.hpp>
 #include <functional>
 #include <iostream>
 #include <pqrs/dispatcher.hpp>
-#include <pqrs/thread_wait.hpp>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -37,7 +37,7 @@ public:
   }
 
   void wait_until_dispatched() {
-    auto wait = pqrs::make_thread_wait();
+    auto wait = make_test_wait();
 
     enqueue_to_dispatcher([wait] {
       wait->notify();
@@ -47,7 +47,7 @@ public:
   }
 
   void wait_at(pqrs::dispatcher::time_point when) {
-    auto wait = pqrs::make_thread_wait();
+    auto wait = make_test_wait();
 
     enqueue_to_dispatcher(
         [wait] {
@@ -186,9 +186,9 @@ void run_debounced_task_test() {
     {
       auto d = std::make_shared<pqrs::dispatcher::dispatcher>(time_source);
       auto t = std::make_unique<debounced_task_test>(d);
-      auto wait_started = pqrs::make_thread_wait();
-      auto wait = pqrs::make_thread_wait();
-      auto wait_called = pqrs::make_thread_wait();
+      auto wait_started = make_test_wait();
+      auto wait = make_test_wait();
+      auto wait_called = make_test_wait();
       size_t count = 0;
 
       expect(t->enqueue_to_dispatcher([wait_started, wait] {

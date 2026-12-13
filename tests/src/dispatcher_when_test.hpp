@@ -1,11 +1,11 @@
 #include "dispatcher_test_access.hpp"
+#include "test_wait.hpp"
 #include <atomic>
 #include <boost/ut.hpp>
 #include <future>
 #include <iostream>
 #include <latch>
 #include <pqrs/dispatcher.hpp>
-#include <pqrs/thread_wait.hpp>
 
 namespace dispatcher_when_test {
 class callback_time_source final : public pqrs::dispatcher::time_source {
@@ -120,14 +120,14 @@ void run_dispatcher_when_test() {
                                                  string += "b";
                                                }));
 
-        auto wait_c = pqrs::make_thread_wait();
+        auto wait_c = make_test_wait();
         expect(dispatcher_test_access::enqueue(d, object_id, [&string, wait_c] {
           string += "c";
           wait_c->notify();
         },
                                                pqrs::dispatcher::time_point(std::chrono::milliseconds(500))));
 
-        auto wait_d = pqrs::make_thread_wait();
+        auto wait_d = make_test_wait();
         expect(dispatcher_test_access::enqueue(d,
                                                object_id,
                                                [&string, wait_d] {
@@ -145,14 +145,14 @@ void run_dispatcher_when_test() {
         },
                                                pqrs::dispatcher::time_point(std::chrono::milliseconds(100))));
 
-        auto wait_f = pqrs::make_thread_wait();
+        auto wait_f = make_test_wait();
         expect(dispatcher_test_access::enqueue(d, object_id, [&string, wait_f] {
           string += "f";
           wait_f->notify();
         },
                                                pqrs::dispatcher::time_point(std::chrono::milliseconds(200))));
 
-        auto wait_g = pqrs::make_thread_wait();
+        auto wait_g = make_test_wait();
         expect(dispatcher_test_access::enqueue(d, object_id, [&string, wait_g] {
           string += "g";
           wait_g->notify();

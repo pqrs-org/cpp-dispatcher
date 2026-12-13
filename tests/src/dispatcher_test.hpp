@@ -1,10 +1,10 @@
 #include "dispatcher_test_access.hpp"
+#include "test_wait.hpp"
 #include <atomic>
 #include <boost/ut.hpp>
 #include <iostream>
 #include <latch>
 #include <pqrs/dispatcher.hpp>
-#include <pqrs/thread_wait.hpp>
 #include <stdexcept>
 
 void run_dispatcher_test() {
@@ -49,7 +49,7 @@ void run_dispatcher_test() {
                                                }));
       }
 
-      auto wait = pqrs::make_thread_wait();
+      auto wait = make_test_wait();
       expect(dispatcher_test_access::enqueue(d,
                                              object_id,
                                              [wait] {
@@ -96,7 +96,7 @@ void run_dispatcher_test() {
                                                text += "c";
                                              }));
 
-      auto wait = pqrs::make_thread_wait();
+      auto wait = make_test_wait();
       expect(dispatcher_test_access::enqueue(d,
                                              object_id,
                                              [wait] {
@@ -115,7 +115,7 @@ void run_dispatcher_test() {
     std::cout << "dispatcher.execution_wrapper" << std::endl;
 
     auto time_source = std::make_shared<pqrs::dispatcher::pseudo_time_source>();
-    auto wrapper_finished = pqrs::make_thread_wait();
+    auto wrapper_finished = make_test_wait();
     std::atomic<bool> inside_wrapper{false};
     std::atomic<bool> captured_resource_released_inside_wrapper{false};
     std::atomic<bool> exception_caught_inside_wrapper{false};
@@ -173,7 +173,7 @@ void run_dispatcher_test() {
   "shared_dispatcher.execution_wrapper"_test = [] {
     std::cout << "shared_dispatcher.execution_wrapper" << std::endl;
 
-    auto wrapper_finished = pqrs::make_thread_wait();
+    auto wrapper_finished = make_test_wait();
     std::atomic<bool> inside_wrapper{false};
     std::atomic<size_t> wrapper_count{0};
     std::atomic<size_t> function_count{0};
@@ -216,8 +216,8 @@ void run_dispatcher_test() {
     auto object_id = pqrs::dispatcher::make_new_object_id();
     expect(dispatcher_test_access::attach(*d, object_id));
 
-    auto started = pqrs::make_thread_wait();
-    auto release = pqrs::make_thread_wait();
+    auto started = make_test_wait();
+    auto release = make_test_wait();
     std::atomic<bool> worker_finished{false};
     expect(dispatcher_test_access::enqueue(*d, object_id, [&] {
       expect(dispatcher_test_access::detach(*d, object_id));
@@ -286,7 +286,7 @@ void run_dispatcher_test() {
     auto object_id = pqrs::dispatcher::make_new_object_id();
     expect(dispatcher_test_access::attach(d, object_id));
 
-    auto checked = pqrs::make_thread_wait();
+    auto checked = make_test_wait();
     expect(dispatcher_test_access::enqueue(d, object_id, [&] {
       expect(d.dispatcher_thread());
       expect(!other.dispatcher_thread());
