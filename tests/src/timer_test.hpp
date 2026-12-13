@@ -252,24 +252,22 @@ void run_timer_test() {
     std::cout << "dispatcher.timer (destroy timer itself in callback)" << std::endl;
 
     auto time_source = std::make_shared<pqrs::dispatcher::hardware_time_source>();
+    auto d = std::make_shared<pqrs::dispatcher::dispatcher>(time_source);
+    size_t count = 0;
+    auto start_returned = make_test_wait();
+    auto destroyed = make_test_wait();
+    auto t = std::make_shared<timer_test>(d, count, std::chrono::milliseconds(100), [] {}, false);
 
-    {
-      size_t count = 0;
+    t->start(std::chrono::milliseconds(100), [&] {
+      start_returned->wait_notice();
+      t.reset();
+      destroyed->notify();
+    });
+    start_returned->notify();
+    destroyed->wait_notice();
 
-      auto d = std::make_shared<pqrs::dispatcher::dispatcher>(time_source);
-
-      std::shared_ptr<timer_test> t;
-
-      t = std::make_shared<timer_test>(d, count, std::chrono::milliseconds(100), [&t] {
-        t = nullptr;
-      });
-
-      std::this_thread::sleep_for(std::chrono::milliseconds(500));
-
-      expect(count == 1_i);
-
-      d->terminate();
-    }
+    d->terminate();
+    expect(count == 1_i);
   };
 
   "dispatcher.timer can release its owner when replacing a callback"_test = [] {

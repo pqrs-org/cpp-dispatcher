@@ -174,6 +174,34 @@ void run_dispatcher_test() {
     d.terminate();
   };
 
+  "dispatcher releases execution_wrapper captures before member destruction"_test = [] {
+    for (bool terminate_first : {false, true}) {
+      auto time_source = std::make_shared<pqrs::dispatcher::pseudo_time_source>();
+      pqrs::dispatcher::dispatcher* dispatcher = nullptr;
+      bool released = false;
+      auto capture = std::shared_ptr<int>(new int(0), [&](int* value) {
+        delete value;
+        dispatcher->invoke();
+        dispatcher->terminate();
+        released = true;
+      });
+
+      auto d = std::make_unique<pqrs::dispatcher::dispatcher>(
+          time_source,
+          [capture](const std::function<void()>& function) {
+            function();
+          });
+      dispatcher = d.get();
+      capture.reset();
+
+      if (terminate_first) {
+        d->terminate();
+      }
+      d.reset();
+      expect(released);
+    }
+  };
+
   "dispatcher.execution_wrapper contract violations abort"_test = [] {
     for (int violation = 0; violation < 4; ++violation) {
       auto child = fork();

@@ -63,6 +63,8 @@ public:
     // Release captures before destroying the state they may call back into.
     decltype(queue_) canceled_entries;
     canceled_entries.swap(queue_);
+    canceled_entries.clear();
+    execution_wrapper_ = nullptr;
   }
 
   void set_weak_time_source(std::weak_ptr<time_source> value) {
