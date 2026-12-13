@@ -4,6 +4,7 @@
 #include <csignal>
 #include <iostream>
 #include <pqrs/dispatcher.hpp>
+#include <pqrs/thread_wait.hpp>
 #include <stdexcept>
 #include <sys/wait.h>
 #include <unistd.h>

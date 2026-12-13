@@ -36,7 +36,17 @@ public:
   bool debounce_at(std::function<void()> function,
                    time_point when) {
     return dispatcher_client_.enqueue_to_dispatcher([this, function = std::move(function), when] mutable {
-      debounce_in_dispatcher(std::move(function), when);
+      auto generation = ++generation_;
+
+      dispatcher_client_.enqueue_to_dispatcher(
+          [this, function = std::move(function), generation] {
+            if (generation_ != generation) {
+              return;
+            }
+
+            function();
+          },
+          when);
     });
   }
 
@@ -52,27 +62,6 @@ public:
   }
 
 private:
-  // This method is executed in the dispatcher thread.
-  bool debounce_in_dispatcher(std::function<void()> function,
-                              time_point when) {
-    auto generation = ++generation_;
-
-    if (!dispatcher_client_.enqueue_to_dispatcher(
-            [this, function = std::move(function), generation] {
-              if (generation_ != generation) {
-                return;
-              }
-
-              function();
-            },
-            when)) {
-      ++generation_;
-      return false;
-    }
-
-    return true;
-  }
-
   dispatcher_client& dispatcher_client_;
   uint64_t generation_{0};
 };

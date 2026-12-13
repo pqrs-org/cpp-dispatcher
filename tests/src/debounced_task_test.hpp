@@ -2,6 +2,7 @@
 #include <functional>
 #include <iostream>
 #include <pqrs/dispatcher.hpp>
+#include <pqrs/thread_wait.hpp>
 #include <thread>
 #include <utility>
 #include <vector>

@@ -4,6 +4,7 @@
 #include <iostream>
 #include <latch>
 #include <pqrs/dispatcher.hpp>
+#include <pqrs/thread_wait.hpp>
 #include <stdexcept>
 
 void run_dispatcher_test() {

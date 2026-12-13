@@ -15,7 +15,7 @@ public:
 
   static bool stopping(dispatcher& d) {
     std::lock_guard<std::mutex> lock(d.mutex_);
-    return d.stopping_;
+    return d.state_ != dispatcher::state::running;
   }
 
   static bool cleanup_queued(dispatcher& d) {

@@ -35,13 +35,12 @@ public:
       return;
     }
 
-    if (!time_source_) {
-      time_source_ = std::make_shared<hardware_time_source>();
-    }
-
     if (!dispatcher_) {
-      dispatcher_ = std::make_shared<dispatcher>(time_source_,
-                                                 std::move(execution_wrapper));
+      auto time_source = std::make_shared<hardware_time_source>();
+      auto dispatcher = std::make_shared<pqrs::dispatcher::dispatcher>(time_source,
+                                                                       std::move(execution_wrapper));
+      time_source_ = std::move(time_source);
+      dispatcher_ = std::move(dispatcher);
     }
   }
 
@@ -67,10 +66,6 @@ public:
       lock.unlock();
       cv_.notify_all();
       return;
-    }
-
-    if (time_source_) {
-      time_source_.reset();
     }
   }
 

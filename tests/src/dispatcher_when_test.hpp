@@ -5,6 +5,7 @@
 #include <iostream>
 #include <latch>
 #include <pqrs/dispatcher.hpp>
+#include <pqrs/thread_wait.hpp>
 
 namespace dispatcher_when_test {
 class callback_time_source final : public pqrs::dispatcher::time_source {

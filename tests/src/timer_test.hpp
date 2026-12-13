@@ -1,6 +1,7 @@
 #include <boost/ut.hpp>
 #include <iostream>
 #include <pqrs/dispatcher.hpp>
+#include <pqrs/thread_wait.hpp>
 
 namespace {
 class timer_test final : public pqrs::dispatcher::extra::dispatcher_client {

@@ -9,6 +9,7 @@
 #include "object_id.hpp"
 #include "time_source.hpp"
 #include <algorithm>
+#include <condition_variable>
 #include <cstdint>
 #include <cstdlib>
 #include <deque>
@@ -18,7 +19,6 @@
 #include <memory>
 #include <mutex>
 #include <optional>
-#include <pqrs/thread_wait.hpp>
 #include <thread>
 #include <unordered_set>
 #include <utility>
@@ -102,11 +102,11 @@ public:
         if (!object_ids_.empty()) {
           abort();
         }
-        stopping_ = true;
+        state_ = state::stopping;
         pending_cleanup_detaches_cv_.wait(lock, [this] {
           return pending_cleanup_detaches_ == 0;
         });
-        exit_ = true;
+        state_ = state::stopped;
       }
 
       cv_.notify_all();
@@ -127,10 +127,16 @@ public:
   }
 
 private:
+  enum class state {
+    running,
+    stopping,
+    stopped,
+  };
+
   bool attach(const object_id& object_id) {
     std::lock_guard<std::mutex> lock(mutex_);
 
-    if (stopping_ || exit_) {
+    if (state_ != state::running) {
       return false;
     }
 
@@ -189,12 +195,13 @@ private:
                    cleanup_detach_reservation* reservation) {
     // Erase `object_id` from object_ids_ if exists.
 
+    const auto id = object_id.get();
     std::vector<std::unique_ptr<entry>> canceled_entries;
 
     {
       std::lock_guard<std::mutex> lock(mutex_);
 
-      if (!object_ids_.contains(object_id.get())) {
+      if (!object_ids_.contains(id)) {
         return false;
       }
 
@@ -203,14 +210,15 @@ private:
         reservation->activate();
         ++pending_cleanup_detaches_;
       }
-      object_ids_.erase(object_id.get());
+      object_ids_.erase(id);
 
-      for (auto& e : queue_) {
-        if (e->object_id_value == object_id.get()) {
-          canceled_entries.push_back(std::move(e));
+      std::erase_if(queue_, [&](auto& e) {
+        if (e->object_id_value != id) {
+          return false;
         }
-      }
-      std::erase(queue_, nullptr);
+        canceled_entries.push_back(std::move(e));
+        return true;
+      });
     }
 
     // Captured objects may call back into the dispatcher when destroyed.
@@ -221,8 +229,8 @@ private:
 
       std::unique_lock<std::mutex> lock(mutex_);
 
-      running_function_object_id_cv_.wait(lock, [this, &object_id] {
-        return running_function_object_id_ != object_id.get();
+      running_function_object_id_cv_.wait(lock, [this, id] {
+        return running_function_object_id_ != id;
       });
     }
 
@@ -291,15 +299,6 @@ private:
     return object_ids_.contains(object_id.get());
   }
 
-  [[nodiscard]] bool can_enqueue(const object_id& object_id) {
-    std::lock_guard<std::mutex> lock(mutex_);
-    return can_enqueue_locked(object_id.get());
-  }
-
-  [[nodiscard]] bool can_enqueue_locked(uint64_t id) const {
-    return !stopping_ && !exit_ && object_ids_.contains(id);
-  }
-
   // Note:
   // - Returns false if the dispatcher is terminating, already terminated, or `object_id` is not attached.
   // - Do not wait (thread::join, etc.) in `function` in order to avoid a deadlock.
@@ -312,7 +311,7 @@ private:
     {
       std::lock_guard<std::mutex> lock(mutex_);
 
-      if (!can_enqueue_locked(id)) {
+      if (state_ != state::running || !object_ids_.contains(id)) {
         return false;
       }
 
@@ -345,14 +344,14 @@ private:
         std::unique_lock<std::mutex> lock(mutex_);
 
         cv_.wait(lock, [this] {
-          return exit_ || !cleanup_queue_.empty() || !queue_.empty();
+          return state_ == state::stopped || !cleanup_queue_.empty() || !queue_.empty();
         });
 
         // Accepted cleanup functions must finish before terminate joins the worker.
         if (!cleanup_queue_.empty()) {
           e = std::move(cleanup_queue_.front());
           cleanup_queue_.pop_front();
-        } else if (exit_) {
+        } else if (state_ == state::stopped) {
           break;
         } else {
           // A custom time source can call back into the dispatcher.
@@ -366,7 +365,7 @@ private:
 
           // Recheck shutdown and queue state after sampling the clock. An
           // invoke during the sample can also make the sampled time stale.
-          if (exit_ || !cleanup_queue_.empty() || queue_.empty() ||
+          if (state_ == state::stopped || !cleanup_queue_.empty() || queue_.empty() ||
               time_update_count_ != time_update_count) {
             continue;
           }
@@ -434,8 +433,7 @@ private:
 
   std::deque<std::unique_ptr<entry>> queue_;
   std::deque<std::unique_ptr<entry>> cleanup_queue_;
-  bool exit_{false};
-  bool stopping_{false};
+  state state_{state::running};
   uint64_t time_update_count_{0};
 
   // Protects both queues, registered IDs, the running ID, and wakeup state.
