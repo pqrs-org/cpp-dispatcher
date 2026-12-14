@@ -4,7 +4,7 @@
 #include <pqrs/dispatcher.hpp>
 
 namespace {
-class recursive_detach_test final : public pqrs::dispatcher::extra::dispatcher_client {
+class recursive_detach_test final : public pqrs::dispatcher::dispatcher_client {
 public:
   recursive_detach_test(std::weak_ptr<pqrs::dispatcher::dispatcher> weak_dispatcher)
       : dispatcher_client(weak_dispatcher) {
@@ -25,7 +25,7 @@ public:
   }
 };
 
-class detach_from_dispatcher_test final : public pqrs::dispatcher::extra::dispatcher_client {
+class detach_from_dispatcher_test final : public pqrs::dispatcher::dispatcher_client {
 public:
   detach_from_dispatcher_test(std::weak_ptr<pqrs::dispatcher::dispatcher> weak_dispatcher,
                               bool& cleanup_ran,

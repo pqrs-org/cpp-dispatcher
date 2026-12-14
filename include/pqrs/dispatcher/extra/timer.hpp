@@ -6,7 +6,7 @@
 
 // `pqrs::dispatcher::extra::timer` can be used safely in a multi-threaded environment.
 
-#include "dispatcher_client.hpp"
+#include "../dispatcher_client.hpp"
 #include <atomic>
 #include <utility>
 
@@ -21,13 +21,13 @@ namespace pqrs::dispatcher::extra {
 
 class timer final {
 public:
-  timer(dispatcher_client& dispatcher_client) noexcept
-      : dispatcher_client_(dispatcher_client) {
+  timer(dispatcher_client& client) noexcept
+      : client_(client) {
   }
 
   ~timer() {
-    if (dispatcher_client_.attached()) {
-      // Do not release timer before `dispatcher_client_` is detached.
+    if (client_.attached()) {
+      // Do not release timer before `client_` is detached.
       abort();
     }
   }
@@ -41,7 +41,7 @@ public:
       return;
     }
 
-    enabled_ = dispatcher_client_.enqueue_to_dispatcher([this, function = std::move(function), interval] mutable {
+    enabled_ = client_.enqueue_to_dispatcher([this, function = std::move(function), interval] mutable {
       // The old callback can own the timer. Release it after the update.
       auto previous_function = std::exchange(function_, std::move(function));
       ++current_function_id_;
@@ -54,7 +54,7 @@ public:
   void stop() {
     enabled_ = false;
 
-    dispatcher_client_.enqueue_to_dispatcher([this] {
+    client_.enqueue_to_dispatcher([this] {
       // The old callback can own the timer. Release it after the update.
       auto previous_function = std::exchange(function_, nullptr);
       ++current_function_id_;
@@ -81,7 +81,7 @@ public:
     if (interval <= duration::zero()) {
       stop();
     } else {
-      if (!dispatcher_client_.enqueue_to_dispatcher([this, interval] {
+      if (!client_.enqueue_to_dispatcher([this, interval] {
             if (interval_ == interval) {
               return;
             }
@@ -111,7 +111,7 @@ private:
     }
 
     // Run the callback separately so it can destroy the timer safely.
-    if (!dispatcher_client_.enqueue_to_dispatcher([this, function = function_, function_id, kind] {
+    if (!client_.enqueue_to_dispatcher([this, function = function_, function_id, kind] {
           if (kind == callback_kind::initial || current_function_id_ == function_id) {
             function();
           }
@@ -126,14 +126,14 @@ private:
   }
 
   bool enqueue(int function_id) {
-    return dispatcher_client_.enqueue_to_dispatcher(
+    return client_.enqueue_to_dispatcher(
         [this, function_id] {
           call_function(function_id, callback_kind::periodic);
         },
-        dispatcher_client_.when_now() + interval_);
+        client_.when_now() + interval_);
   }
 
-  dispatcher_client& dispatcher_client_;
+  dispatcher_client& client_;
   int current_function_id_{0};
   std::function<void()> function_;
   duration interval_{duration::zero()};

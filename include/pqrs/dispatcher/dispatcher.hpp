@@ -26,15 +26,13 @@
 #include <vector>
 
 namespace pqrs::dispatcher {
-namespace extra {
 class dispatcher_client;
-}
 namespace detail {
 class dispatcher_test_access;
 }
 
 class dispatcher final {
-  friend class extra::dispatcher_client;
+  friend class dispatcher_client;
   friend class detail::dispatcher_test_access;
 
 public:
@@ -65,21 +63,6 @@ public:
     canceled_entries.swap(queue_);
     canceled_entries.clear();
     execution_wrapper_ = nullptr;
-  }
-
-  void set_weak_time_source(std::weak_ptr<time_source> value) {
-    {
-      std::lock_guard<std::mutex> lock(weak_time_source_mutex_);
-
-      weak_time_source_ = value;
-    }
-    invoke();
-  }
-
-  std::shared_ptr<time_source> lock_weak_time_source() const {
-    std::lock_guard<std::mutex> lock(weak_time_source_mutex_);
-
-    return weak_time_source_.lock();
   }
 
   [[nodiscard]] bool dispatcher_thread() const noexcept {
@@ -130,6 +113,10 @@ public:
   }
 
 private:
+  std::shared_ptr<time_source> lock_weak_time_source() const {
+    return weak_time_source_.lock();
+  }
+
   enum class state {
     running,
     stopping,
@@ -452,8 +439,7 @@ private:
     }
   }
 
-  std::weak_ptr<time_source> weak_time_source_;
-  mutable std::mutex weak_time_source_mutex_;
+  const std::weak_ptr<time_source> weak_time_source_;
 
   // Each thread has its own copy, initially null. A worker sets its copy once
   // before entering run_worker() and clears it when the loop exits, even if

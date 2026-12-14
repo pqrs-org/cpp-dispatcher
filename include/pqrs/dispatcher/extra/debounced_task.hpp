@@ -6,7 +6,7 @@
 
 // `pqrs::dispatcher::extra::debounced_task` can be used safely in a multi-threaded environment.
 
-#include "dispatcher_client.hpp"
+#include "../dispatcher_client.hpp"
 #include <cstdint>
 #include <functional>
 #include <utility>
@@ -22,13 +22,13 @@ namespace pqrs::dispatcher::extra {
 
 class debounced_task final {
 public:
-  explicit debounced_task(dispatcher_client& dispatcher_client) noexcept
-      : dispatcher_client_(dispatcher_client) {
+  explicit debounced_task(dispatcher_client& client) noexcept
+      : client_(client) {
   }
 
   ~debounced_task() {
-    if (dispatcher_client_.attached()) {
-      // Do not release debounced_task before `dispatcher_client_` is detached.
+    if (client_.attached()) {
+      // Do not release debounced_task before `client_` is detached.
       abort();
     }
   }
@@ -41,13 +41,13 @@ public:
       return enqueue_cancel();
     }
 
-    return dispatcher_client_.enqueue_to_dispatcher([this, function = std::move(function), when] mutable {
+    return client_.enqueue_to_dispatcher([this, function = std::move(function), when] mutable {
       // Release the old callback after updating state and scheduling the new one.
       // Its captures may destroy the owner.
       auto previous_function = std::exchange(function_, std::move(function));
       auto generation = ++generation_;
 
-      auto scheduled = dispatcher_client_.enqueue_to_dispatcher(
+      auto scheduled = client_.enqueue_to_dispatcher(
           [this, generation] {
             if (generation_ != generation) {
               return;
@@ -72,7 +72,7 @@ public:
       return enqueue_cancel();
     }
 
-    return debounce_at(std::move(function), dispatcher_client_.when_now() + delay);
+    return debounce_at(std::move(function), client_.when_now() + delay);
   }
 
   void cancel() {
@@ -81,13 +81,13 @@ public:
 
 private:
   bool enqueue_cancel() {
-    return dispatcher_client_.enqueue_to_dispatcher([this] {
+    return client_.enqueue_to_dispatcher([this] {
       auto previous_function = std::exchange(function_, nullptr);
       ++generation_;
     });
   }
 
-  dispatcher_client& dispatcher_client_;
+  dispatcher_client& client_;
   uint64_t generation_{0};
   std::function<void()> function_;
 };

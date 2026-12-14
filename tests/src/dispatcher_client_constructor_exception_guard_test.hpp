@@ -9,14 +9,16 @@
 #include <unistd.h>
 
 namespace dispatcher_client_constructor_exception_guard_test {
+using pqrs::dispatcher::dispatcher_client;
+using pqrs::dispatcher::dispatcher_client_constructor_exception_guard;
 template <typename T>
 concept publicly_detachable = requires(T& client) { client.detach_from_dispatcher(); } ||
                               requires(T& client) { client.detach_from_dispatcher([] {}); };
 
-static_assert(!std::is_constructible_v<pqrs::dispatcher::extra::dispatcher_client, std::weak_ptr<pqrs::dispatcher::dispatcher>>);
-static_assert(!publicly_detachable<pqrs::dispatcher::extra::dispatcher_client>);
+static_assert(!std::is_constructible_v<pqrs::dispatcher::dispatcher_client, std::weak_ptr<pqrs::dispatcher::dispatcher>>);
+static_assert(!publicly_detachable<pqrs::dispatcher::dispatcher_client>);
 
-class test_task final : public pqrs::dispatcher::extra::dispatcher_client {
+class test_task final : public pqrs::dispatcher::dispatcher_client {
   static_assert(std::is_const_v<decltype(weak_dispatcher_)>);
 
 public:
@@ -33,12 +35,12 @@ public:
   }
 };
 
-class client final : public pqrs::dispatcher::extra::dispatcher_client {
+class guarded_client final : public pqrs::dispatcher::dispatcher_client {
 private:
-  pqrs::dispatcher::extra::dispatcher_client_constructor_exception_guard guard_{*this};
+  pqrs::dispatcher::dispatcher_client_constructor_exception_guard guard_{*this};
 
 public:
-  client(std::weak_ptr<pqrs::dispatcher::dispatcher> dispatcher,
+  guarded_client(std::weak_ptr<pqrs::dispatcher::dispatcher> dispatcher,
          bool fail_member,
          bool fail_body,
          bool& cleaned_up,
@@ -58,7 +60,7 @@ public:
         });
   }
 
-  ~client() override {
+  ~guarded_client() override {
     detach_from_dispatcher();
   }
 
@@ -76,6 +78,8 @@ private:
 } // namespace dispatcher_client_constructor_exception_guard_test
 
 void run_dispatcher_client_constructor_exception_guard_test() {
+  using pqrs::dispatcher::dispatcher_client;
+  using pqrs::dispatcher::dispatcher_client_constructor_exception_guard;
   using namespace boost::ut;
   using namespace pqrs::dispatcher::extra;
 
@@ -181,7 +185,7 @@ void run_dispatcher_client_constructor_exception_guard_test() {
       bool cleanup_on_dispatcher_thread = false;
       bool caught = false;
       try {
-        dispatcher_client_constructor_exception_guard_test::client client(
+        dispatcher_client_constructor_exception_guard_test::guarded_client client(
             dispatcher, failure == 1, failure == 2,
             cleaned_up, cleanup_on_dispatcher_thread);
         expect(client.attached());
@@ -226,7 +230,7 @@ void run_dispatcher_client_constructor_exception_guard_test() {
       caught = true;
       expect(std::string_view(e.what()) == "default member initializer");
     }
-    // Without the guard's detach, dispatcher_client's destructor would abort
+    // Without the guard's detach, client's destructor would abort
     // during unwinding, before control could reach this point.
     expect(caught);
     expect(!body_entered);

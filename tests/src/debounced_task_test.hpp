@@ -8,7 +8,7 @@
 #include <vector>
 
 namespace {
-class debounced_task_test final : public pqrs::dispatcher::extra::dispatcher_client {
+class debounced_task_test final : public pqrs::dispatcher::dispatcher_client {
 public:
   debounced_task_test(std::weak_ptr<pqrs::dispatcher::dispatcher> weak_dispatcher)
       : dispatcher_client(weak_dispatcher),

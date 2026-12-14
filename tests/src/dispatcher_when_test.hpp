@@ -67,15 +67,17 @@ void run_dispatcher_when_test() {
     namespace dispatcher = pqrs::dispatcher;
     const auto deadline = dispatcher::time_point(1h);
     const auto nested_id = dispatcher::detail::make_new_object_id();
-    dispatcher::dispatcher d(std::weak_ptr<dispatcher::time_source>{});
+    dispatcher::dispatcher* dispatcher_ptr = nullptr;
     std::atomic<bool> attach_once{true};
     auto source = std::make_shared<dispatcher_when_test::callback_time_source>([&] {
       if (attach_once.exchange(false)) {
-        expect(dispatcher_test_access::attach(d, nested_id));
+        expect(dispatcher_test_access::attach(*dispatcher_ptr, nested_id));
       }
       return deadline;
     });
-    d.set_weak_time_source(source);
+    dispatcher::dispatcher d(source);
+    // The worker cannot sample the clock until work is enqueued below.
+    dispatcher_ptr = &d;
 
     std::promise<void> ran;
     auto result = ran.get_future();

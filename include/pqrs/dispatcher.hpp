@@ -8,9 +8,9 @@
 
 #include "dispatcher/dispatcher.hpp"
 #include "dispatcher/time_source.hpp"
+#include "dispatcher/dispatcher_client.hpp"
+#include "dispatcher/dispatcher_client_constructor_exception_guard.hpp"
 
 #include "dispatcher/extra/debounced_task.hpp"
-#include "dispatcher/extra/dispatcher_client.hpp"
-#include "dispatcher/extra/dispatcher_client_constructor_exception_guard.hpp"
 #include "dispatcher/extra/shared_dispatcher.hpp"
 #include "dispatcher/extra/timer.hpp"

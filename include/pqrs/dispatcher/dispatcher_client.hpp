@@ -4,14 +4,13 @@
 // Distributed under the Boost Software License, Version 1.0.
 // (See https://www.boost.org/LICENSE_1_0.txt)
 
-// `pqrs::dispatcher::extra::dispatcher_client` can be used safely in a multi-threaded environment.
+// `pqrs::dispatcher::dispatcher_client` can be used safely in a multi-threaded environment.
 
-#include "../dispatcher.hpp"
-#include "shared_dispatcher.hpp"
+#include "dispatcher.hpp"
 #include <memory>
 #include <utility>
 
-namespace pqrs::dispatcher::extra {
+namespace pqrs::dispatcher {
 class dispatcher_client {
   friend class dispatcher_client_constructor_exception_guard;
 
@@ -61,7 +60,7 @@ public:
   }
 
 protected:
-  explicit dispatcher_client(std::weak_ptr<dispatcher> weak_dispatcher = get_shared_dispatcher())
+  explicit dispatcher_client(std::weak_ptr<dispatcher> weak_dispatcher)
       : weak_dispatcher_(std::move(weak_dispatcher)) {
     if (auto d = weak_dispatcher_.lock()) {
       // A dispatcher that is stopping or stopped does not register new clients.
@@ -95,4 +94,4 @@ protected:
 private:
   pqrs::dispatcher::detail::object_id object_id_{pqrs::dispatcher::detail::make_new_object_id()};
 };
-} // namespace pqrs::dispatcher::extra
+} // namespace pqrs::dispatcher

@@ -4,7 +4,7 @@
 #include <pqrs/dispatcher.hpp>
 
 namespace {
-class timer_test final : public pqrs::dispatcher::extra::dispatcher_client {
+class timer_test final : public pqrs::dispatcher::dispatcher_client {
 public:
   timer_test(std::weak_ptr<pqrs::dispatcher::dispatcher> weak_dispatcher,
              size_t& count,

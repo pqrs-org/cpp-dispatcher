@@ -4,7 +4,7 @@
 #include <pqrs/dispatcher.hpp>
 
 namespace {
-class when_hardware_time_source_test final : public pqrs::dispatcher::extra::dispatcher_client {
+class when_hardware_time_source_test final : public pqrs::dispatcher::dispatcher_client {
 public:
   when_hardware_time_source_test(std::weak_ptr<pqrs::dispatcher::dispatcher> weak_dispatcher,
                                  size_t& count,
