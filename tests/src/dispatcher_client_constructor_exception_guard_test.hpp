@@ -41,10 +41,10 @@ private:
 
 public:
   guarded_client(std::weak_ptr<pqrs::dispatcher::dispatcher> dispatcher,
-         bool fail_member,
-         bool fail_body,
-         bool& cleaned_up,
-         bool& cleanup_on_dispatcher_thread)
+                 bool fail_member,
+                 bool fail_body,
+                 bool& cleaned_up,
+                 bool& cleanup_on_dispatcher_thread)
       : dispatcher_client(dispatcher),
         value_(make_value(fail_member)),
         timer_(*this) {
