@@ -15,13 +15,18 @@ int main(int argc, char* argv[]) {
     return 0;
   }
 
+  if (argc == 2 && std::string_view(argv[1]) == "--object-id-exit") {
+    object_id_lifetime_test::prepare();
+    return 0;
+  }
+
   run_dispatcher_client_constructor_exception_guard_test();
   run_dispatcher_detach_test();
   run_dispatcher_recursive_test();
   run_dispatcher_test();
   run_dispatcher_when_test();
   run_hardware_time_source_test();
-  run_object_id_test();
+  run_object_id_test(argv[0]);
   run_debounced_task_test();
   run_timer_test();
   return 0;
