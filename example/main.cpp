@@ -37,7 +37,8 @@ int main() {
   auto dispatcher = std::make_shared<pqrs::dispatcher::dispatcher>(time_source);
 
   for (int i = 0; i < 20; ++i) {
-    objects.emplace_back(std::make_unique<object1>(dispatcher, i));
+    objects.emplace_back(std::make_unique<object1>(dispatcher,
+                                                   i));
     objects.back()->hello();
   }
 

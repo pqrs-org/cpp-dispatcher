@@ -35,7 +35,8 @@ void run_dispatcher_when_test() {
     std::latch resume(1);
     bool first_sample = true;
     auto source = std::make_shared<dispatcher_when_test::callback_time_source>([&] {
-      if (std::exchange(first_sample, false)) {
+      if (std::exchange(first_sample,
+                        false)) {
         sampled.count_down();
         resume.wait();
         return dispatcher::time_point{};
@@ -47,10 +48,12 @@ void run_dispatcher_when_test() {
     auto result = ran.get_future();
     dispatcher::dispatcher d(source);
     auto id = dispatcher::detail::make_new_object_id();
-    expect(dispatcher_test_access::attach(d, id));
-    expect(dispatcher_test_access::enqueue(d, id, [&] {
-      ran.set_value();
-    },
+    expect(dispatcher_test_access::attach(d,
+                                          id));
+    expect(dispatcher_test_access::enqueue(d,
+                                           id, [&] {
+                                             ran.set_value();
+                                           },
                                            deadline));
 
     sampled.wait();
@@ -58,7 +61,8 @@ void run_dispatcher_when_test() {
     resume.count_down();
 
     expect(result.wait_for(2s) == std::future_status::ready);
-    expect(dispatcher_test_access::detach(d, id));
+    expect(dispatcher_test_access::detach(d,
+                                          id));
     d.terminate();
   };
 
@@ -71,7 +75,8 @@ void run_dispatcher_when_test() {
     std::atomic<bool> attach_once{true};
     auto source = std::make_shared<dispatcher_when_test::callback_time_source>([&] {
       if (attach_once.exchange(false)) {
-        expect(dispatcher_test_access::attach(*dispatcher_ptr, nested_id));
+        expect(dispatcher_test_access::attach(*dispatcher_ptr,
+                                              nested_id));
       }
       return deadline;
     });
@@ -82,15 +87,20 @@ void run_dispatcher_when_test() {
     std::promise<void> ran;
     auto result = ran.get_future();
     auto id = dispatcher::detail::make_new_object_id();
-    expect(dispatcher_test_access::attach(d, id));
-    expect(dispatcher_test_access::enqueue(d, id, [&] {
-      ran.set_value();
-    },
+    expect(dispatcher_test_access::attach(d,
+                                          id));
+    expect(dispatcher_test_access::enqueue(d,
+                                           id, [&] {
+                                             ran.set_value();
+                                           },
                                            deadline));
     expect(result.wait_for(2s) == std::future_status::ready);
-    expect(dispatcher_test_access::attached(d, nested_id));
-    expect(dispatcher_test_access::detach(d, nested_id));
-    expect(dispatcher_test_access::detach(d, id));
+    expect(dispatcher_test_access::attached(d,
+                                            nested_id));
+    expect(dispatcher_test_access::detach(d,
+                                          nested_id));
+    expect(dispatcher_test_access::detach(d,
+                                          id));
     d.terminate();
   };
 
@@ -106,7 +116,8 @@ void run_dispatcher_when_test() {
         pqrs::dispatcher::dispatcher d(time_source);
 
         auto object_id = pqrs::dispatcher::detail::make_new_object_id();
-        expect(dispatcher_test_access::attach(d, object_id));
+        expect(dispatcher_test_access::attach(d,
+                                              object_id));
 
         time_source->set_now(pqrs::dispatcher::time_point(std::chrono::milliseconds(0)));
 
@@ -123,10 +134,11 @@ void run_dispatcher_when_test() {
                                                }));
 
         auto wait_c = make_test_wait();
-        expect(dispatcher_test_access::enqueue(d, object_id, [&string, wait_c] {
-          string += "c";
-          wait_c->notify();
-        },
+        expect(dispatcher_test_access::enqueue(d,
+                                               object_id, [&string, wait_c] {
+                                                 string += "c";
+                                                 wait_c->notify();
+                                               },
                                                pqrs::dispatcher::time_point(std::chrono::milliseconds(500))));
 
         auto wait_d = make_test_wait();
@@ -142,23 +154,26 @@ void run_dispatcher_when_test() {
 
         // Enqueue new entry while dispatcher is waiting.
 
-        expect(dispatcher_test_access::enqueue(d, object_id, [&string] {
-          string += "e";
-        },
+        expect(dispatcher_test_access::enqueue(d,
+                                               object_id, [&string] {
+                                                 string += "e";
+                                               },
                                                pqrs::dispatcher::time_point(std::chrono::milliseconds(100))));
 
         auto wait_f = make_test_wait();
-        expect(dispatcher_test_access::enqueue(d, object_id, [&string, wait_f] {
-          string += "f";
-          wait_f->notify();
-        },
+        expect(dispatcher_test_access::enqueue(d,
+                                               object_id, [&string, wait_f] {
+                                                 string += "f";
+                                                 wait_f->notify();
+                                               },
                                                pqrs::dispatcher::time_point(std::chrono::milliseconds(200))));
 
         auto wait_g = make_test_wait();
-        expect(dispatcher_test_access::enqueue(d, object_id, [&string, wait_g] {
-          string += "g";
-          wait_g->notify();
-        },
+        expect(dispatcher_test_access::enqueue(d,
+                                               object_id, [&string, wait_g] {
+                                                 string += "g";
+                                                 wait_g->notify();
+                                               },
                                                pqrs::dispatcher::time_point(std::chrono::milliseconds(600))));
 
         time_source->set_now(pqrs::dispatcher::time_point(std::chrono::milliseconds(200)));
@@ -186,7 +201,8 @@ void run_dispatcher_when_test() {
         wait_g->wait_notice();
         expect(string == "abdefcg");
 
-        expect(dispatcher_test_access::detach(d, object_id));
+        expect(dispatcher_test_access::detach(d,
+                                              object_id));
         d.terminate();
       }
     }

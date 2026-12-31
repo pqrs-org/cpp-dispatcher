@@ -137,7 +137,9 @@ void run_dispatcher_client_constructor_exception_guard_test() {
     expect(child > 0);
     if (child > 0) {
       int status = 0;
-      expect(waitpid(child, &status, 0) == child);
+      expect(waitpid(child,
+                     &status,
+                     0) == child);
       expect(WIFSIGNALED(status));
       expect(WTERMSIG(status) == SIGABRT);
     }
@@ -186,8 +188,11 @@ void run_dispatcher_client_constructor_exception_guard_test() {
       bool caught = false;
       try {
         dispatcher_client_constructor_exception_guard_test::guarded_client client(
-            dispatcher, failure == 1, failure == 2,
-            cleaned_up, cleanup_on_dispatcher_thread);
+            dispatcher,
+            failure == 1,
+            failure == 2,
+            cleaned_up,
+            cleanup_on_dispatcher_thread);
         expect(client.attached());
       } catch (const std::runtime_error& e) {
         caught = true;
@@ -225,7 +230,8 @@ void run_dispatcher_client_constructor_exception_guard_test() {
     bool body_entered = false;
     bool caught = false;
     try {
-      failing_client client(dispatcher, body_entered);
+      failing_client client(dispatcher,
+                            body_entered);
     } catch (const std::runtime_error& e) {
       caught = true;
       expect(std::string_view(e.what()) == "default member initializer");
@@ -243,11 +249,15 @@ void run_dispatcher_client_constructor_exception_guard_test() {
       bool& called;
 
       cleanup(int& copies, int fail_on_copy, bool& called)
-          : copies(copies), fail_on_copy(fail_on_copy), called(called) {
+          : copies(copies),
+            fail_on_copy(fail_on_copy),
+            called(called) {
       }
 
       cleanup(const cleanup& other)
-          : copies(other.copies), fail_on_copy(other.fail_on_copy), called(other.called) {
+          : copies(other.copies),
+            fail_on_copy(other.fail_on_copy),
+            called(other.called) {
         if (++copies == fail_on_copy) {
           throw std::runtime_error("cleanup copy");
         }
@@ -264,7 +274,8 @@ void run_dispatcher_client_constructor_exception_guard_test() {
 
     public:
       failing_client(std::weak_ptr<pqrs::dispatcher::dispatcher> dispatcher, cleanup& cleanup)
-          : dispatcher_client(dispatcher), timer_(*this) {
+          : dispatcher_client(dispatcher),
+            timer_(*this) {
         guard_.initialize(
             [] {
               throw std::runtime_error("initialization");
@@ -288,9 +299,12 @@ void run_dispatcher_client_constructor_exception_guard_test() {
       int copies = 0;
       bool called = false;
       bool caught = false;
-      cleanup cleanup(copies, fail_on_copy, called);
+      cleanup cleanup(copies,
+                      fail_on_copy,
+                      called);
       try {
-        failing_client client(dispatcher, cleanup);
+        failing_client client(dispatcher,
+                              cleanup);
       } catch (const std::runtime_error& e) {
         caught = true;
         expect(std::string_view(e.what()) == "initialization");

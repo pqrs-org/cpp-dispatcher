@@ -28,14 +28,17 @@ public:
   }
 
   static bool detach(dispatcher& d, const object_id& id, std::function<void()> cleanup) {
-    return d.detach(id, std::move(cleanup));
+    return d.detach(id,
+                    std::move(cleanup));
   }
 
   static bool enqueue(dispatcher& d,
                       const object_id& id,
                       std::function<void()> function,
                       time_point when = dispatcher::when_immediately()) {
-    return d.enqueue(id, std::move(function), when);
+    return d.enqueue(id,
+                     std::move(function),
+                     when);
   }
 };
 } // namespace pqrs::dispatcher::detail
@@ -44,10 +47,15 @@ using pqrs::dispatcher::detail::dispatcher_test_access;
 
 template <typename T>
 concept exposes_object_id_operations =
-    requires(T& d, const pqrs::dispatcher::detail::object_id& id) { d.attach(id); } ||
-    requires(T& d, const pqrs::dispatcher::detail::object_id& id) { d.attached(id); } ||
-    requires(T& d, const pqrs::dispatcher::detail::object_id& id) { d.detach(id); } ||
-    requires(T& d, const pqrs::dispatcher::detail::object_id& id) { d.detach(id, [] {}); } ||
-    requires(T& d, const pqrs::dispatcher::detail::object_id& id) { d.enqueue(id, [] {}); };
+    requires(T& d,
+             const pqrs::dispatcher::detail::object_id& id) { d.attach(id); } ||
+    requires(T& d,
+             const pqrs::dispatcher::detail::object_id& id) { d.attached(id); } ||
+    requires(T& d,
+             const pqrs::dispatcher::detail::object_id& id) { d.detach(id); } ||
+    requires(T& d,
+             const pqrs::dispatcher::detail::object_id& id) { d.detach(id, [] {}); } ||
+    requires(T& d,
+             const pqrs::dispatcher::detail::object_id& id) { d.enqueue(id, [] {}); };
 
 static_assert(!exposes_object_id_operations<pqrs::dispatcher::dispatcher>);

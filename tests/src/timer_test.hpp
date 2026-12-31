@@ -15,7 +15,8 @@ public:
         count_(count),
         timer_(*this) {
     if (start_on_construct) {
-      start(duration, function);
+      start(duration,
+            function);
     }
   }
 
@@ -41,7 +42,8 @@ public:
   }
 
   void start_empty(std::chrono::milliseconds duration) {
-    timer_.start({}, duration);
+    timer_.start({},
+                 duration);
   }
 
   bool enabled() const {
@@ -81,7 +83,10 @@ void run_timer_test() {
     clock->set_now(dispatcher::time_point(10ms));
     auto d = std::make_shared<dispatcher::dispatcher>(clock);
     size_t calls = 0;
-    timer_test t(d, calls, 5ms, [] {}, false);
+    timer_test t(d,
+                 calls,
+                 5ms, [] {},
+                 false);
 
     auto fired = make_test_wait();
     t.start(5ms, [fired] {
@@ -111,7 +116,10 @@ void run_timer_test() {
       function();
     });
     size_t calls = 0;
-    timer_test t(d, calls, 1ms, [] {}, false);
+    timer_test t(d,
+                 calls,
+                 1ms, [] {},
+                 false);
 
     t.set_interval(1ms);
     t.wait_at(dispatcher::time_point(10ms));
@@ -133,16 +141,19 @@ void run_timer_test() {
 
   "dispatcher.timer stops for nonpositive intervals"_test = [] {
     namespace dispatcher = pqrs::dispatcher;
-    for (auto interval : {0ms, -1ms}) {
+    for (auto interval : {0ms,
+                          -1ms}) {
       auto clock = std::make_shared<dispatcher::pseudo_time_source>();
       clock->set_now(dispatcher::time_point(10ms));
       auto d = std::make_shared<dispatcher::dispatcher>(clock);
       size_t calls = 0;
       auto fired = make_test_wait();
       {
-        timer_test t(d, calls, 100ms, [fired] {
-          fired->notify();
-        });
+        timer_test t(d,
+                     calls,
+                     100ms, [fired] {
+                       fired->notify();
+                     });
         fired->wait_notice();
 
         t.set_interval(interval);
@@ -175,9 +186,11 @@ void run_timer_test() {
 
     size_t calls = 0;
     auto fired = make_test_wait();
-    timer_test t(d, calls, 5ms, [fired] {
-      fired->notify();
-    });
+    timer_test t(d,
+                 calls,
+                 5ms, [fired] {
+                   fired->notify();
+                 });
     fired->wait_notice();
 
     clock->set_now(dispatcher::time_point(15ms));
@@ -205,14 +218,19 @@ void run_timer_test() {
     clock->set_now(dispatcher::time_point(10ms));
     auto d = std::make_shared<dispatcher::dispatcher>(clock);
     size_t count = 0;
-    auto t = std::make_unique<timer_test>(d, count, 100ms, [] {}, false);
+    auto t = std::make_unique<timer_test>(d,
+                                          count,
+                                          100ms, [] {},
+                                          false);
 
     t->start(100ms, [] {});
     expect(t->enabled());
     t->wait_at(dispatcher::time_point(10ms));
     expect(count == 1u);
 
-    for (auto now : {110ms, 210ms, 310ms}) {
+    for (auto now : {110ms,
+                     210ms,
+                     310ms}) {
       clock->set_now(dispatcher::time_point(now));
       d->invoke();
       t->wait_at(dispatcher::time_point(now));
@@ -239,7 +257,10 @@ void run_timer_test() {
     size_t count = 0;
     auto start_returned = make_test_wait();
     auto destroyed = make_test_wait();
-    auto t = std::make_shared<timer_test>(d, count, std::chrono::milliseconds(100), [] {}, false);
+    auto t = std::make_shared<timer_test>(d,
+                                          count,
+                                          std::chrono::milliseconds(100), [] {},
+                                          false);
 
     t->start(std::chrono::milliseconds(100), [&] {
       start_returned->wait_notice();
@@ -255,13 +276,20 @@ void run_timer_test() {
 
   "dispatcher.timer can release its owner when replacing a callback"_test = [] {
     namespace dispatcher = pqrs::dispatcher;
-    for (bool restart : {false, true}) {
+    for (bool restart : {false,
+                         true}) {
       auto clock = std::make_shared<dispatcher::pseudo_time_source>();
       auto d = std::make_shared<dispatcher::dispatcher>(clock);
       size_t calls = 0;
       size_t control_calls = 0;
-      timer_test control(d, control_calls, 1h, [] {}, false);
-      auto timer = std::make_shared<timer_test>(d, calls, 1h, [] {}, false);
+      timer_test control(d,
+                         control_calls,
+                         1h, [] {},
+                         false);
+      auto timer = std::make_shared<timer_test>(d,
+                                                calls,
+                                                1h, [] {},
+                                                false);
       auto weak_timer = std::weak_ptr(timer);
 
       auto fired = make_test_wait();
@@ -306,7 +334,10 @@ void run_timer_test() {
     clock->set_now(dispatcher::time_point(10ms));
     auto d = std::make_shared<dispatcher::dispatcher>(clock);
     size_t count = 0;
-    auto t = std::make_unique<timer_test>(d, count, 100ms, [] {}, false);
+    auto t = std::make_unique<timer_test>(d,
+                                          count,
+                                          100ms, [] {},
+                                          false);
 
     t->start(100ms, [] {});
     t->stop();
@@ -330,7 +361,10 @@ void run_timer_test() {
     clock->set_now(dispatcher::time_point(10ms));
     auto d = std::make_shared<dispatcher::dispatcher>(clock);
     size_t count = 0;
-    auto t = std::make_unique<timer_test>(d, count, 10s, [] {}, false);
+    auto t = std::make_unique<timer_test>(d,
+                                          count,
+                                          10s, [] {},
+                                          false);
 
     t->start(10s, [] {});
     t->wait_at(dispatcher::time_point(10ms));
@@ -338,7 +372,9 @@ void run_timer_test() {
 
     t->set_interval(100ms);
     t->wait_at(dispatcher::time_point(10ms));
-    for (auto now : {110ms, 210ms, 310ms}) {
+    for (auto now : {110ms,
+                     210ms,
+                     310ms}) {
       clock->set_now(dispatcher::time_point(now));
       d->invoke();
       t->wait_at(dispatcher::time_point(now));
@@ -368,7 +404,10 @@ void run_timer_test() {
 
       d->terminate();
 
-      auto t = std::make_shared<timer_test>(d, count, std::chrono::milliseconds(100), [] {}, false);
+      auto t = std::make_shared<timer_test>(d,
+                                            count,
+                                            std::chrono::milliseconds(100), [] {},
+                                            false);
 
       t->start(std::chrono::milliseconds(100), [] {});
 

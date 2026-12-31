@@ -40,22 +40,35 @@ void run_object_id_test(const char* executable) {
   "object_id.survives_global_destruction_and_late_allocation"_test = [&] {
     std::string command = std::filesystem::absolute(executable).string();
     std::string mode = "--object-id-exit";
-    char* arguments[]{command.data(), mode.data(), nullptr};
+    char* arguments[]{command.data(),
+                      mode.data(),
+                      nullptr};
     pid_t child{};
-    expect(posix_spawn(&child, command.c_str(), nullptr, nullptr, arguments, environ) == 0) << fatal;
+    expect(posix_spawn(&child,
+                       command.c_str(),
+                       nullptr,
+                       nullptr,
+                       arguments,
+                       environ) == 0)
+        << fatal;
     int status = 0;
     bool finished = false;
     auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     while (std::chrono::steady_clock::now() < deadline) {
-      if (waitpid(child, &status, WNOHANG) == child) {
+      if (waitpid(child,
+                  &status,
+                  WNOHANG) == child) {
         finished = true;
         break;
       }
       std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     if (!finished) {
-      kill(child, SIGKILL);
-      waitpid(child, &status, 0);
+      kill(child,
+           SIGKILL);
+      waitpid(child,
+              &status,
+              0);
     }
     expect(finished);
     expect(WIFEXITED(status) && WEXITSTATUS(status) == 0);

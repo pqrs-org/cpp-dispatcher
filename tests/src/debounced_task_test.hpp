@@ -24,12 +24,14 @@ public:
 
   bool debounce_at(std::function<void()> function,
                    pqrs::dispatcher::time_point when) {
-    return debounced_task_.debounce_at(std::move(function), when);
+    return debounced_task_.debounce_at(std::move(function),
+                                       when);
   }
 
   bool debounce_after(std::function<void()> function,
                       pqrs::dispatcher::duration delay) {
-    return debounced_task_.debounce_after(std::move(function), delay);
+    return debounced_task_.debounce_after(std::move(function),
+                                          delay);
   }
 
   void cancel() {
@@ -71,20 +73,23 @@ void run_debounced_task_test() {
     using namespace std::chrono_literals;
     namespace dispatcher = pqrs::dispatcher;
 
-    for (bool replace : {false, true}) {
+    for (bool replace : {false,
+                         true}) {
       auto time_source = std::make_shared<dispatcher::pseudo_time_source>();
       auto d = std::make_shared<dispatcher::dispatcher>(time_source);
       auto t = std::make_unique<debounced_task_test>(d);
       auto captured = std::make_shared<int>(42);
       std::weak_ptr<int> weak_captured = captured;
 
-      expect(t->debounce_after([captured] {}, 1h));
+      expect(t->debounce_after([captured] {},
+                               1h));
       captured.reset();
       t->wait_until_dispatched();
       expect(!weak_captured.expired());
 
       if (replace) {
-        expect(t->debounce_after([] {}, 2h));
+        expect(t->debounce_after([] {},
+                                 2h));
       } else {
         t->cancel();
       }
@@ -100,17 +105,20 @@ void run_debounced_task_test() {
     using namespace std::chrono_literals;
     namespace dispatcher = pqrs::dispatcher;
 
-    for (bool replace : {false, true}) {
+    for (bool replace : {false,
+                         true}) {
       auto time_source = std::make_shared<dispatcher::pseudo_time_source>();
       auto d = std::make_shared<dispatcher::dispatcher>(time_source);
       auto control = std::make_unique<debounced_task_test>(d);
       auto owner = std::make_shared<debounced_task_test>(d);
       std::weak_ptr<debounced_task_test> weak_owner = owner;
 
-      expect(owner->debounce_after([owner] {}, 1h));
+      expect(owner->debounce_after([owner] {},
+                                   1h));
       owner->wait_until_dispatched();
       if (replace) {
-        expect(owner->debounce_after([] {}, 2h));
+        expect(owner->debounce_after([] {},
+                                     2h));
       } else {
         owner->cancel();
       }
@@ -128,7 +136,8 @@ void run_debounced_task_test() {
     using namespace std::chrono_literals;
     namespace dispatcher = pqrs::dispatcher;
 
-    for (bool use_after : {false, true}) {
+    for (bool use_after : {false,
+                           true}) {
       auto time_source = std::make_shared<dispatcher::pseudo_time_source>();
       auto d = std::make_shared<dispatcher::dispatcher>(time_source);
       auto t = std::make_unique<debounced_task_test>(d);
@@ -141,9 +150,11 @@ void run_debounced_task_test() {
       t->wait_until_dispatched();
 
       if (use_after) {
-        expect(t->debounce_after({}, 100ms));
+        expect(t->debounce_after({},
+                                 100ms));
       } else {
-        expect(t->debounce_at({}, dispatcher::time_point(100ms)));
+        expect(t->debounce_at({},
+                              dispatcher::time_point(100ms)));
       }
       t->wait_until_dispatched();
 
